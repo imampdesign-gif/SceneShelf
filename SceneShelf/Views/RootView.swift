@@ -35,17 +35,9 @@ struct DetailRouter: View {
         case .projects:
             ProjectsOverviewView()
         case .characters:
-            PlannedSectionView(
-                item: .characters,
-                phase: 3,
-                message: "Define each character once — appearance, clothing and reference images — and reuse them consistently across every scene."
-            )
+            CharactersLibraryView()
         case .locations:
-            PlannedSectionView(
-                item: .locations,
-                phase: 3,
-                message: "Build a library of reusable locations with environment, lighting and atmosphere notes."
-            )
+            LocationsLibraryView()
         case .scenes:
             PlannedSectionView(
                 item: .scenes,

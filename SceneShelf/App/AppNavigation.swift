@@ -7,11 +7,25 @@ final class AppNavigation {
     var selection: SidebarItem? = .dashboard
     /// Project currently open inside the Projects workspace.
     var selectedProjectID: UUID?
+    /// Character currently open inside the Characters library.
+    var selectedCharacterID: UUID?
+    /// Location currently open inside the Locations library.
+    var selectedLocationID: UUID?
     var isPresentingNewProject = false
 
     func openProject(_ project: Project) {
         selection = .projects
         selectedProjectID = project.id
+    }
+
+    func openCharacter(_ character: StoryCharacter) {
+        selection = .characters
+        selectedCharacterID = character.id
+    }
+
+    func openLocation(_ location: StoryLocation) {
+        selection = .locations
+        selectedLocationID = location.id
     }
 }
 

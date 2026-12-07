@@ -32,6 +32,14 @@ struct ProjectDetailView: View {
 
     @State private var isEditingProject = false
     @State private var projectToDelete: Project?
+    @State private var isCreatingCharacter = false
+    @State private var editingCharacter: StoryCharacter?
+    @State private var characterToDelete: StoryCharacter?
+    @State private var pushedCharacterID: UUID?
+    @State private var isCreatingLocation = false
+    @State private var editingLocation: StoryLocation?
+    @State private var locationToDelete: StoryLocation?
+    @State private var pushedLocationID: UUID?
     @State private var coverState: CoverImageCache.LoadState = .none
     @State private var errorMessage: String?
 
@@ -40,6 +48,8 @@ struct ProjectDetailView: View {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 heroSection
                 statisticsSection
+                projectCharactersSection
+                projectLocationsSection
                 productionBreakdownSection
             }
             .padding(.horizontal, Spacing.xxl)
@@ -86,9 +96,37 @@ struct ProjectDetailView: View {
         .sheet(isPresented: $isEditingProject) {
             ProjectEditorSheet(mode: .edit(project))
         }
+        .sheet(isPresented: $isCreatingCharacter) {
+            CharacterEditorSheet(mode: .create(preselectedProject: project))
+        }
+        .sheet(item: $editingCharacter) { character in
+            CharacterEditorSheet(mode: .edit(character))
+        }
+        .sheet(isPresented: $isCreatingLocation) {
+            LocationEditorSheet(mode: .create(preselectedProject: project))
+        }
+        .sheet(item: $editingLocation) { location in
+            LocationEditorSheet(mode: .edit(location))
+        }
+        .navigationDestination(item: $pushedCharacterID) { characterID in
+            CharacterDetailLoaderView(characterID: characterID)
+        }
+        .navigationDestination(item: $pushedLocationID) { locationID in
+            LocationDetailLoaderView(locationID: locationID)
+        }
         .deleteProjectConfirmation(project: $projectToDelete) { deleting in
             if navigation.selectedProjectID == deleting.id {
                 navigation.selectedProjectID = nil
+            }
+        }
+        .deleteCharacterConfirmation(character: $characterToDelete) { deleted in
+            if pushedCharacterID == deleted.id {
+                pushedCharacterID = nil
+            }
+        }
+        .deleteLocationConfirmation(location: $locationToDelete) { deleted in
+            if pushedLocationID == deleted.id {
+                pushedLocationID = nil
             }
         }
         .task(id: CoverTaskKey(id: project.id, bookmark: project.coverBookmarkData)) {
@@ -174,16 +212,100 @@ struct ProjectDetailView: View {
         }
     }
 
+    private var projectCharactersSection: some View {
+        let sorted = project.characters.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        return VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(
+                title: "Characters",
+                subtitle: sorted.isEmpty ? nil : "\(sorted.count)"
+            ) {
+                Button {
+                    isCreatingCharacter = true
+                } label: {
+                    Label("New Character…", systemImage: "plus")
+                }
+            }
+
+            if sorted.isEmpty {
+                HStack(spacing: Spacing.m) {
+                    Image(systemName: "person.2")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                    Text("No characters in this project yet. Add characters once to keep their look consistent across scenes.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Add Character…") { isCreatingCharacter = true }
+                }
+                .padding(Spacing.m)
+                .cardSurface()
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
+                    ForEach(sorted) { character in
+                        CharacterCard(
+                            character: character,
+                            showProjectName: false,
+                            onOpen: { pushedCharacterID = character.id },
+                            onEdit: { editingCharacter = character },
+                            onDelete: { characterToDelete = character }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var projectLocationsSection: some View {
+        let sorted = project.locations.sorted {
+            $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+        return VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(
+                title: "Locations",
+                subtitle: sorted.isEmpty ? nil : "\(sorted.count)"
+            ) {
+                Button {
+                    isCreatingLocation = true
+                } label: {
+                    Label("New Location…", systemImage: "plus")
+                }
+            }
+
+            if sorted.isEmpty {
+                HStack(spacing: Spacing.m) {
+                    Image(systemName: "map")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                    Text("No locations in this project yet. Add reusable settings with environment and lighting notes.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Add Location…") { isCreatingLocation = true }
+                }
+                .padding(Spacing.m)
+                .cardSurface()
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
+                    ForEach(sorted) { location in
+                        LocationCard(
+                            location: location,
+                            showProjectName: false,
+                            onOpen: { pushedLocationID = location.id },
+                            onEdit: { editingLocation = location },
+                            onDelete: { locationToDelete = location }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private var productionBreakdownSection: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
-            SectionHeader(title: "Production Structure", subtitle: "Workspace modules")
+            SectionHeader(title: "Upcoming Workspace Modules")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
-                BreakdownCard(
-                    title: "Characters & Locations",
-                    symbolName: "person.2",
-                    countText: "\(project.characters.count) characters · \(project.locations.count) locations",
-                    note: "Character and location libraries arrive in Phase 3 so definitions stay consistent across scenes."
-                )
                 BreakdownCard(
                     title: "Scenes & Storyboard",
                     symbolName: "film.stack",
@@ -200,7 +322,7 @@ struct ProjectDetailView: View {
                     title: "Asset References",
                     symbolName: "photo.on.rectangle.angled",
                     countText: "\(project.assets.count) linked assets",
-                    note: "Original media stays in place with security-scoped bookmarks in Phase 6."
+                    note: "Full media management for images, video and audio arrives in Phase 6."
                 )
             }
         }

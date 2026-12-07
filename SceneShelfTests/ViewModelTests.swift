@@ -71,4 +71,31 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(navigation.selection, .projects)
         XCTAssertEqual(navigation.selectedProjectID, project.id)
     }
+
+    func testCharacterAndLocationFilters() {
+        let p1 = Project(name: "One")
+        let p2 = Project(name: "Two")
+
+        let c1 = StoryCharacter(name: "Zara", appearance: "Red coat")
+        c1.project = p1
+        let c2 = StoryCharacter(name: "Aria", notes: "Speaks softly, red scarf")
+        c2.project = p2
+
+        let charMatches = CharacterListFilter(searchText: "red", projectID: nil, sortOrder: .name)
+            .apply(to: [c1, c2])
+        XCTAssertEqual(charMatches.map(\.name), ["Aria", "Zara"])
+
+        let charInP1 = CharacterListFilter(searchText: "", projectID: p1.id, sortOrder: .name)
+            .apply(to: [c1, c2])
+        XCTAssertEqual(charInP1.map(\.name), ["Zara"])
+
+        let l1 = StoryLocation(name: "Harbor", lighting: "Foggy dawn")
+        l1.project = p1
+        let l2 = StoryLocation(name: "Atelier", environment: "Wooden loft")
+        l2.project = p2
+
+        let locMatches = LocationListFilter(searchText: "foggy", projectID: nil, sortOrder: .name)
+            .apply(to: [l1, l2])
+        XCTAssertEqual(locMatches.map(\.name), ["Harbor"])
+    }
 }

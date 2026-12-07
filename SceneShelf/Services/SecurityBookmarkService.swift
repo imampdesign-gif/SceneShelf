@@ -39,7 +39,10 @@ enum SecurityBookmarkService {
             }
             guard exists else {
                 let info = metadata(fromBookmarkData: data)
-                return .missing(lastKnownName: info.name ?? url.lastPathComponent, lastKnownPath: info.path ?? url.path(percentEncoded: false))
+                return .missing(
+                    lastKnownName: info.name ?? url.lastPathComponent,
+                    lastKnownPath: info.path ?? url.path(percentEncoded: false)
+                )
             }
 
             var refreshedData: Data?
@@ -56,8 +59,6 @@ enum SecurityBookmarkService {
                 (nsError.code == NSFileReadNoSuchFileError || nsError.code == NSFileNoSuchFileError) {
                 return .missing(lastKnownName: info.name, lastKnownPath: info.path)
             }
-            // If we have last-known metadata from the bookmark itself, treat unresolvable
-            // file bookmarks (e.g. deleted or unmounted volume) as missing so the user can relink.
             if info.name != nil || info.path != nil {
                 return .missing(lastKnownName: info.name, lastKnownPath: info.path)
             }
@@ -87,19 +88,34 @@ enum SecurityBookmarkService {
     /// Presents a native open panel for choosing a single image file.
     @MainActor
     static func pickCoverImage() -> URL? {
+        pickImageURLs(
+            title: "Choose Cover Image",
+            message: "SceneShelf references the original image in place without copying or moving it.",
+            allowMultiple: false
+        ).first
+    }
+
+    /// Presents a native open panel for choosing one or more reference images.
+    @MainActor
+    static func pickImageURLs(
+        title: String = "Add Reference Images",
+        message: String = "SceneShelf references your original images in place without moving or copying them.",
+        allowMultiple: Bool = true
+    ) -> [URL] {
         let panel = NSOpenPanel()
-        panel.title = "Choose Cover Image"
-        panel.message = "SceneShelf references the original image in place without copying or moving it."
+        panel.title = title
+        panel.message = message
         panel.prompt = "Choose"
         panel.allowedContentTypes = [.image]
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = allowMultiple
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        return panel.runModal() == .OK ? panel.url : nil
+        return panel.runModal() == .OK ? panel.urls : []
     }
 }
 
-/// Loads and caches downsampled cover images for project cards and headers.
+/// Loads and caches downsampled images from security-scoped bookmarks for project
+/// covers and reference asset thumbnails.
 @MainActor
 final class CoverImageCache {
     static let shared = CoverImageCache()
@@ -107,7 +123,7 @@ final class CoverImageCache {
     private let cache = NSCache<NSString, NSImage>()
 
     private init() {
-        cache.countLimit = 64
+        cache.countLimit = 128
     }
 
     enum LoadState {
@@ -116,10 +132,10 @@ final class CoverImageCache {
         case missing(fileName: String?, path: String?)
     }
 
-    func loadCover(for projectID: UUID, bookmarkData: Data?, maxPixelSize: CGFloat = 720) -> LoadState {
+    func loadCover(for ownerID: UUID, bookmarkData: Data?, maxPixelSize: CGFloat = 720) -> LoadState {
         guard let bookmarkData else { return .none }
 
-        let key = cacheKey(projectID: projectID, bookmarkData: bookmarkData, maxPixelSize: maxPixelSize)
+        let key = cacheKey(ownerID: ownerID, bookmarkData: bookmarkData, maxPixelSize: maxPixelSize)
         if let cached = cache.object(forKey: key) {
             let info = SecurityBookmarkService.metadata(fromBookmarkData: bookmarkData)
             return .loaded(cached, fileName: info.name, refreshedBookmarkData: nil)
@@ -144,14 +160,13 @@ final class CoverImageCache {
         }
     }
 
-    func invalidate(for projectID: UUID) {
-        // NSCache doesn't expose keys; removing all on explicit cover change is cheap and safe.
-        _ = projectID
+    func invalidate(for ownerID: UUID) {
+        _ = ownerID
         cache.removeAllObjects()
     }
 
-    private func cacheKey(projectID: UUID, bookmarkData: Data, maxPixelSize: CGFloat) -> NSString {
-        "\(projectID.uuidString)-\(bookmarkData.hashValue)-\(Int(maxPixelSize))" as NSString
+    private func cacheKey(ownerID: UUID, bookmarkData: Data, maxPixelSize: CGFloat) -> NSString {
+        "\(ownerID.uuidString)-\(bookmarkData.hashValue)-\(Int(maxPixelSize))" as NSString
     }
 
     private static func downsampledImage(at url: URL, maxPixelSize: CGFloat) -> NSImage? {
