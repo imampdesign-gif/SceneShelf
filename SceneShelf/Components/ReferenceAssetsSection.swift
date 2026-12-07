@@ -298,6 +298,8 @@ struct LinkedScenesSection: View {
     let scenes: [StoryScene]
     let emptyMessage: String
 
+    @Environment(AppNavigation.self) private var navigation
+
     private var orderedScenes: [StoryScene] {
         scenes.sorted { $0.orderIndex < $1.orderIndex }
     }
@@ -324,30 +326,35 @@ struct LinkedScenesSection: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(orderedScenes.enumerated()), id: \.element.id) { index, scene in
-                        HStack(spacing: Spacing.m) {
-                            Text("Scene \(scene.sceneNumber)")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                                .frame(width: 68, alignment: .leading)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(scene.title.isEmpty ? "Untitled Scene" : scene.title)
-                                    .font(.callout.weight(.medium))
-                                if !scene.summary.isEmpty {
-                                    Text(scene.summary)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .lineLimit(1)
+                        Button {
+                            navigation.openScene(scene)
+                        } label: {
+                            HStack(spacing: Spacing.m) {
+                                Text("Scene \(scene.sceneNumber)")
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 68, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(scene.title.isEmpty ? "Untitled Scene" : scene.title)
+                                        .font(.callout.weight(.medium))
+                                    if !scene.summary.isEmpty {
+                                        Text(scene.summary)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
                                 }
+                                Spacer(minLength: 0)
+                                SceneStatusBadge(status: scene.status)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
                             }
-                            Spacer(minLength: 0)
-                            Text(scene.status.title)
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 3)
-                                .background(.quaternary, in: Capsule())
+                            .padding(.horizontal, Spacing.m)
+                            .padding(.vertical, Spacing.s)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.horizontal, Spacing.m)
-                        .padding(.vertical, Spacing.s)
+                        .buttonStyle(.plain)
 
                         if index < orderedScenes.count - 1 {
                             Divider()

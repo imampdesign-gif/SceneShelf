@@ -11,6 +11,8 @@ final class AppNavigation {
     var selectedCharacterID: UUID?
     /// Location currently open inside the Locations library.
     var selectedLocationID: UUID?
+    /// Scene currently open inside the Scenes workspace.
+    var selectedSceneID: UUID?
     var isPresentingNewProject = false
 
     func openProject(_ project: Project) {
@@ -26,6 +28,11 @@ final class AppNavigation {
     func openLocation(_ location: StoryLocation) {
         selection = .locations
         selectedLocationID = location.id
+    }
+
+    func openScene(_ scene: StoryScene) {
+        selection = .scenes
+        selectedSceneID = scene.id
     }
 }
 

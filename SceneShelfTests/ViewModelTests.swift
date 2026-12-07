@@ -98,4 +98,31 @@ final class ViewModelTests: XCTestCase {
             .apply(to: [l1, l2])
         XCTAssertEqual(locMatches.map(\.name), ["Harbor"])
     }
+
+    func testSceneFilterAndDurationFormatter() {
+        let project = Project(name: "Film")
+        let loc = StoryLocation(name: "Skyline")
+        let hero = StoryCharacter(name: "Nova")
+
+        let s1 = StoryScene(title: "Intro", orderIndex: 1, status: .ready)
+        s1.project = project
+        s1.location = loc
+        let s0 = StoryScene(title: "Prologue", orderIndex: 0, status: .draft)
+        s0.project = project
+        s0.characters = [hero]
+
+        let ordered = SceneListFilter().apply(to: [s1, s0])
+        XCTAssertEqual(ordered.map(\.title), ["Prologue", "Intro"])
+
+        let filteredByChar = SceneListFilter(searchText: "nova").apply(to: [s1, s0])
+        XCTAssertEqual(filteredByChar.map(\.title), ["Prologue"])
+
+        let filteredByStatus = SceneListFilter(status: .ready).apply(to: [s1, s0])
+        XCTAssertEqual(filteredByStatus.map(\.title), ["Intro"])
+
+        XCTAssertEqual(SceneDurationFormatter.format(0), "—")
+        XCTAssertEqual(SceneDurationFormatter.format(5), "5s")
+        XCTAssertEqual(SceneDurationFormatter.format(4.5), "4.5s")
+        XCTAssertEqual(SceneDurationFormatter.format(75), "1m 15s")
+    }
 }

@@ -102,11 +102,27 @@ enum SecurityBookmarkService {
         message: String = "SceneShelf references your original images in place without moving or copying them.",
         allowMultiple: Bool = true
     ) -> [URL] {
+        pickMediaURLs(
+            title: title,
+            message: message,
+            contentTypes: [.image],
+            allowMultiple: allowMultiple
+        )
+    }
+
+    /// Presents a native open panel for choosing images, videos or audio files.
+    @MainActor
+    static func pickMediaURLs(
+        title: String = "Link Media Files",
+        message: String = "SceneShelf stores file references only — original files are never moved, renamed or copied.",
+        contentTypes: [UTType] = [.image, .movie, .video, .audio],
+        allowMultiple: Bool = true
+    ) -> [URL] {
         let panel = NSOpenPanel()
         panel.title = title
         panel.message = message
         panel.prompt = "Choose"
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = contentTypes
         panel.allowsMultipleSelection = allowMultiple
         panel.canChooseDirectories = false
         panel.canChooseFiles = true

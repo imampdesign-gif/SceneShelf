@@ -45,6 +45,15 @@ enum SceneStatus: String, CaseIterable, Identifiable, Codable, Sendable {
         case .approved: return "Approved"
         }
     }
+
+    var symbolName: String {
+        switch self {
+        case .draft: return "doc.text"
+        case .ready: return "checkmark.circle"
+        case .generated: return "sparkles"
+        case .approved: return "checkmark.seal.fill"
+        }
+    }
 }
 
 /// The kind of text a prompt holds.

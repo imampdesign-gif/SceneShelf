@@ -39,11 +39,7 @@ struct DetailRouter: View {
         case .locations:
             LocationsLibraryView()
         case .scenes:
-            PlannedSectionView(
-                item: .scenes,
-                phase: 4,
-                message: "Plan scenes in order, assign characters and a location, and switch between list and storyboard views."
-            )
+            ScenesWorkspaceView()
         case .assets:
             PlannedSectionView(
                 item: .assets,

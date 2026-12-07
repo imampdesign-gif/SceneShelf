@@ -1,25 +1,33 @@
 import Foundation
 import SwiftData
+import UniformTypeIdentifiers
 
 /// Persistence operations for file-referenced `Asset` records.
 /// Originals stay on disk untouched; SceneShelf stores metadata and bookmarks only.
 struct AssetService {
     let context: ModelContext
 
-    /// Imports image URLs as `Asset` references inside `project` (reusing an existing
-    /// non-missing asset in the same project if its path matches).
+    /// Imports image URLs as `Asset` references inside `project`.
     @discardableResult
     func importImageReferences(urls: [URL], into project: Project) throws -> [Asset] {
+        try importMediaReferences(urls: urls, into: project, forcedKind: .image)
+    }
+
+    /// Imports image, video or audio URLs as `Asset` references inside `project`,
+    /// reusing an existing asset in the same project if its path and kind match.
+    @discardableResult
+    func importMediaReferences(urls: [URL], into project: Project, forcedKind: AssetKind? = nil) throws -> [Asset] {
         var imported: [Asset] = []
         var newlyCreated: [Asset] = []
 
         do {
             for url in urls {
                 let path = url.path(percentEncoded: false)
+                let kind = forcedKind ?? Self.detectKind(for: url)
                 let fileSize = Self.readFileSize(at: url)
                 let bookmark = try SecurityBookmarkService.createReadOnlyBookmark(for: url)
 
-                if let existing = project.assets.first(where: { $0.lastKnownPath == path && $0.kind == .image }) {
+                if let existing = project.assets.first(where: { $0.lastKnownPath == path && $0.kind == kind }) {
                     existing.bookmarkData = bookmark
                     existing.fileSize = fileSize
                     existing.isMissing = false
@@ -29,7 +37,7 @@ struct AssetService {
                     let asset = Asset(
                         fileName: url.lastPathComponent,
                         fileExtension: url.pathExtension.lowercased(),
-                        kind: .image,
+                        kind: kind,
                         fileSize: fileSize,
                         bookmarkData: bookmark,
                         lastKnownPath: path
@@ -59,6 +67,7 @@ struct AssetService {
     func relinkAsset(_ asset: Asset, to url: URL) throws {
         let previousName = asset.fileName
         let previousExt = asset.fileExtension
+        let previousKindRaw = asset.kindRaw
         let previousSize = asset.fileSize
         let previousBookmark = asset.bookmarkData
         let previousPath = asset.lastKnownPath
@@ -68,6 +77,7 @@ struct AssetService {
         let bookmark = try SecurityBookmarkService.createReadOnlyBookmark(for: url)
         asset.fileName = url.lastPathComponent
         asset.fileExtension = url.pathExtension.lowercased()
+        asset.kind = Self.detectKind(for: url)
         asset.fileSize = Self.readFileSize(at: url)
         asset.bookmarkData = bookmark
         asset.lastKnownPath = url.path(percentEncoded: false)
@@ -80,6 +90,7 @@ struct AssetService {
         } catch {
             asset.fileName = previousName
             asset.fileExtension = previousExt
+            asset.kindRaw = previousKindRaw
             asset.fileSize = previousSize
             asset.bookmarkData = previousBookmark
             asset.lastKnownPath = previousPath
@@ -103,6 +114,22 @@ struct AssetService {
         asset.isMissing = isMissing
         asset.lastVerifiedAt = Date()
         try context.save()
+    }
+
+    static func detectKind(for url: URL) -> AssetKind {
+        let ext = url.pathExtension
+        if let utType = UTType(filenameExtension: ext) {
+            if utType.conforms(to: .movie) || utType.conforms(to: .video) {
+                return .video
+            }
+            if utType.conforms(to: .audio) {
+                return .audio
+            }
+            if utType.conforms(to: .image) {
+                return .image
+            }
+        }
+        return .image
     }
 
     private static func readFileSize(at url: URL) -> Int64 {

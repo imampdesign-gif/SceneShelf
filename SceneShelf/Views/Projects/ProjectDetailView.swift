@@ -29,9 +29,12 @@ struct ProjectDetailView: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(\.modelContext) private var modelContext
     @AppStorage("showProjectInspector") private var isInspectorPresented = true
+    @AppStorage("sceneViewMode") private var sceneViewModeRaw = SceneViewMode.storyboard.rawValue
 
     @State private var isEditingProject = false
     @State private var projectToDelete: Project?
+    @State private var isCreatingScene = false
+    @State private var pushedSceneID: UUID?
     @State private var isCreatingCharacter = false
     @State private var editingCharacter: StoryCharacter?
     @State private var characterToDelete: StoryCharacter?
@@ -43,11 +46,16 @@ struct ProjectDetailView: View {
     @State private var coverState: CoverImageCache.LoadState = .none
     @State private var errorMessage: String?
 
+    private var sceneViewMode: SceneViewMode {
+        SceneViewMode(rawValue: sceneViewModeRaw) ?? .storyboard
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.xl) {
                 heroSection
                 statisticsSection
+                projectScenesSection
                 projectCharactersSection
                 projectLocationsSection
                 productionBreakdownSection
@@ -96,6 +104,9 @@ struct ProjectDetailView: View {
         .sheet(isPresented: $isEditingProject) {
             ProjectEditorSheet(mode: .edit(project))
         }
+        .sheet(isPresented: $isCreatingScene) {
+            SceneEditorSheet(mode: .create(preselectedProject: project))
+        }
         .sheet(isPresented: $isCreatingCharacter) {
             CharacterEditorSheet(mode: .create(preselectedProject: project))
         }
@@ -107,6 +118,9 @@ struct ProjectDetailView: View {
         }
         .sheet(item: $editingLocation) { location in
             LocationEditorSheet(mode: .edit(location))
+        }
+        .navigationDestination(item: $pushedSceneID) { sceneID in
+            SceneDetailLoaderView(sceneID: sceneID)
         }
         .navigationDestination(item: $pushedCharacterID) { characterID in
             CharacterDetailLoaderView(characterID: characterID)
@@ -212,6 +226,57 @@ struct ProjectDetailView: View {
         }
     }
 
+    private var projectScenesSection: some View {
+        let ordered = SceneService.orderedScenes(in: project)
+        return VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(
+                title: "Scenes",
+                subtitle: ordered.isEmpty ? nil : "\(ordered.count)"
+            ) {
+                HStack(spacing: Spacing.s) {
+                    if !ordered.isEmpty {
+                        Picker("Layout", selection: $sceneViewModeRaw) {
+                            ForEach(SceneViewMode.allCases) { mode in
+                                Image(systemName: mode.symbolName)
+                                    .help(mode.title)
+                                    .tag(mode.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 84)
+                    }
+                    Button {
+                        isCreatingScene = true
+                    } label: {
+                        Label("New Scene…", systemImage: "plus")
+                    }
+                }
+            }
+
+            if ordered.isEmpty {
+                HStack(spacing: Spacing.m) {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                    Text("No scenes in this project yet. Add scenes to build an ordered storyboard with characters, locations and prompts.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Add Scene…") { isCreatingScene = true }
+                }
+                .padding(Spacing.m)
+                .cardSurface()
+            } else {
+                ProjectScenesCollectionView(
+                    scenes: ordered,
+                    viewMode: sceneViewMode,
+                    canReorder: true,
+                    onOpen: { pushedSceneID = $0.id }
+                )
+            }
+        }
+    }
+
     private var projectCharactersSection: some View {
         let sorted = project.characters.sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
@@ -307,16 +372,10 @@ struct ProjectDetailView: View {
             SectionHeader(title: "Upcoming Workspace Modules")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
                 BreakdownCard(
-                    title: "Scenes & Storyboard",
-                    symbolName: "film.stack",
-                    countText: "\(project.scenes.count) scenes",
-                    note: "Ordered scene planning and storyboard cards arrive in Phase 4."
-                )
-                BreakdownCard(
                     title: "Prompts & History",
                     symbolName: "text.quote",
                     countText: "\(project.prompts.count) prompts",
-                    note: "Image, video, negative and voiceover prompt editors arrive in Phase 5."
+                    note: "Dedicated prompt editing and version history arrive in Phase 5."
                 )
                 BreakdownCard(
                     title: "Asset References",
