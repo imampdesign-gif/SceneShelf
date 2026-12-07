@@ -18,7 +18,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Show toolchain
         run: |
@@ -81,6 +81,32 @@ jobs:
           name: SceneShelf-app
           path: SceneShelf.zip
           retention-days: 14
+
+      - name: Launch smoke test
+        run: |
+          APP="DerivedData/Build/Products/Release/SceneShelf.app"
+          open "$APP"
+          sleep 10
+          if pgrep -x SceneShelf > /dev/null; then
+            echo "SceneShelf launched and is still running after 10s."
+          else
+            echo "::error::SceneShelf is not running 10s after launch (crash on startup?)"
+            log show --last 2m --predicate 'process == "SceneShelf"' --style compact | tail -n 80 || true
+            exit 1
+          fi
+          osascript -e 'tell application "SceneShelf" to activate' || true
+          sleep 2
+          screencapture -x launch-screenshot.png || echo "Screenshot not permitted on this runner."
+          pkill -x SceneShelf || true
+
+      - name: Upload launch screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch-screenshot
+          path: launch-screenshot.png
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload logs and test results
         if: always()
