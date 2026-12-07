@@ -1,0 +1,99 @@
+import SwiftUI
+import SwiftData
+
+/// Searchable, sortable grid of every project in the library.
+struct ProjectsOverviewView: View {
+    @Environment(AppNavigation.self) private var navigation
+    @Query private var projects: [Project]
+
+    @State private var searchText = ""
+    @State private var sortOrder: ProjectSortOrder = .lastModified
+    @State private var statusFilter: ProjectStatus?
+
+    private let columns = [GridItem(.adaptive(minimum: 232, maximum: 340), spacing: Spacing.l)]
+
+    var body: some View {
+        let filter = ProjectListFilter(searchText: searchText, status: statusFilter, sortOrder: sortOrder)
+        let visibleProjects = filter.apply(to: projects)
+
+        Group {
+            if projects.isEmpty {
+                ContentUnavailableView {
+                    Label("No Projects Yet", systemImage: "folder")
+                } description: {
+                    Text("Create a project to start organizing characters, locations, scenes and prompts.")
+                } actions: {
+                    Button("New Project") { navigation.isPresentingNewProject = true }
+                        .buttonStyle(.borderedProminent)
+                }
+            } else if visibleProjects.isEmpty {
+                ContentUnavailableView {
+                    Label("No Matching Projects", systemImage: "magnifyingglass")
+                } description: {
+                    Text("Try a different search term or status filter.")
+                } actions: {
+                    Button("Clear Filters") {
+                        searchText = ""
+                        statusFilter = nil
+                    }
+                }
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.l) {
+                        ForEach(visibleProjects) { project in
+                            ProjectCard(project: project)
+                        }
+                    }
+                    .padding(Spacing.xl)
+                }
+            }
+        }
+        .navigationTitle("Projects")
+        .navigationSubtitle(subtitle(visible: visibleProjects.count))
+        .searchable(text: $searchText, placement: .toolbar, prompt: "Search projects")
+        .toolbar {
+            ToolbarItem {
+                sortAndFilterMenu
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    navigation.isPresentingNewProject = true
+                } label: {
+                    Label("New Project", systemImage: "plus")
+                }
+                .help("Create a new project (⌘N)")
+            }
+        }
+    }
+
+    private var sortAndFilterMenu: some View {
+        Menu {
+            Picker("Sort By", selection: $sortOrder) {
+                ForEach(ProjectSortOrder.allCases) { order in
+                    Text(order.title).tag(order)
+                }
+            }
+            .pickerStyle(.inline)
+
+            Picker("Status", selection: $statusFilter) {
+                Text("All Statuses").tag(ProjectStatus?.none)
+                ForEach(ProjectStatus.allCases) { status in
+                    Text(status.title).tag(ProjectStatus?.some(status))
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Label("Sort & Filter", systemImage: statusFilter == nil
+                  ? "line.3.horizontal.decrease.circle"
+                  : "line.3.horizontal.decrease.circle.fill")
+        }
+        .help("Sort and filter projects")
+    }
+
+    private func subtitle(visible: Int) -> String {
+        if visible == projects.count {
+            return "\(projects.count) \(projects.count == 1 ? "project" : "projects")"
+        }
+        return "\(visible) of \(projects.count) projects"
+    }
+}

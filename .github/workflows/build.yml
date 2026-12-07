@@ -1,0 +1,94 @@
+name: Build & Test (macOS)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, test and package
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          uname -m
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build and run unit tests (Debug)
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project SceneShelf.xcodeproj \
+            -scheme SceneShelf \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath DerivedData \
+            -resultBundlePath TestResults.xcresult \
+            2>&1 | tee test.log
+
+      - name: Build app (Release)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SceneShelf.xcodeproj \
+            -scheme SceneShelf \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath DerivedData \
+            2>&1 | tee release.log
+
+      - name: Summarize warnings
+        if: always()
+        run: |
+          {
+            echo "## Build summary"
+            echo ""
+            echo "Compiler warnings (unique, project sources only):"
+            echo '```'
+            cat test.log release.log 2>/dev/null | grep -E "/SceneShelf(Tests)?/.*: warning:" | sort -u || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat test.log release.log 2>/dev/null | grep -E "/SceneShelf(Tests)?/.*: (warning|error):" | sort -u || true
+
+      - name: Package app
+        run: |
+          APP="DerivedData/Build/Products/Release/SceneShelf.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -d --entitlements - "$APP"
+          ditto -c -k --keepParent "$APP" SceneShelf.zip
+
+      - name: Upload app
+        uses: actions/upload-artifact@v4
+        with:
+          name: SceneShelf-app
+          path: SceneShelf.zip
+          retention-days: 14
+
+      - name: Upload logs and test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            test.log
+            release.log
+            TestResults.xcresult
+          retention-days: 7

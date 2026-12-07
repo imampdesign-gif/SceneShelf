@@ -1,0 +1,74 @@
+name: SceneShelf
+
+options:
+  bundleIdPrefix: app.sceneshelf
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ARCHS: arm64
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+
+targets:
+  SceneShelf:
+    type: application
+    platform: macOS
+    sources:
+      - path: SceneShelf
+    settings:
+      base:
+        PRODUCT_NAME: SceneShelf
+        PRODUCT_BUNDLE_IDENTIFIER: app.sceneshelf.SceneShelf
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: SceneShelf
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSHumanReadableCopyright: "SceneShelf — Creative production, organized."
+        CODE_SIGN_ENTITLEMENTS: SceneShelf/Resources/SceneShelf.entitlements
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+        COMBINE_HIDPI_IMAGES: YES
+      configs:
+        Debug:
+          ENABLE_HARDENED_RUNTIME: NO
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
+
+  SceneShelfTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: SceneShelfTests
+    dependencies:
+      - target: SceneShelf
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.sceneshelf.SceneShelfTests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SceneShelf.app/Contents/MacOS/SceneShelf"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+schemes:
+  SceneShelf:
+    build:
+      targets:
+        SceneShelf: all
+        SceneShelfTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - SceneShelfTests
+    archive:
+      config: Release

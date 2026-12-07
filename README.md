@@ -1,0 +1,76 @@
+# SceneShelf
+
+**Creative production, organized.**
+
+SceneShelf is a native macOS app (SwiftUI + SwiftData, macOS 14+, Apple Silicon) that helps AI video creators organize projects, characters, locations, scenes, prompts and media references. It's local-first: your media files are referenced where they already are, and are never moved, renamed or copied.
+
+## Status
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Foundation: project setup, SwiftData, navigation, sidebar, dashboard | Done (checked in CI) |
+| 2 | Project management | Planned |
+| 3 | Characters & locations | Planned |
+| 4 | Scene manager | Planned |
+| 5 | Prompt manager | Planned |
+| 6 | Asset manager (security-scoped bookmarks) | Planned |
+| 7 | Export (JSON / Markdown / ZIP) | Planned |
+| 8 | Quality assurance | Planned |
+
+## Building
+
+The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```sh
+brew install xcodegen
+xcodegen generate
+open SceneShelf.xcodeproj
+```
+
+Command line:
+
+```sh
+xcodebuild test -project SceneShelf.xcodeproj -scheme SceneShelf -destination 'platform=macOS,arch=arm64'
+```
+
+Requirements: Xcode 16 or later, macOS 14 or later, Apple Silicon.
+
+## Continuous integration
+
+`.github/workflows/build.yml` runs on a GitHub-hosted macOS runner for every push to `main`. It:
+
+1. Generates the project with XcodeGen.
+2. Builds and runs the unit tests (schema, relationships, delete rules, persistence across reopen, filtering).
+3. Builds a Release `.app` (ad-hoc signed) and uploads it as the `SceneShelf-app` artifact.
+
+### Running the CI build on a Mac
+
+The artifact is ad-hoc signed, not notarized, so Gatekeeper blocks it the first time. After unzipping, run:
+
+```sh
+xattr -dr com.apple.quarantine SceneShelf.app
+```
+
+or Control-click the app → **Open**.
+
+## Project structure
+
+```
+SceneShelf/
+├── App/            App entry, model container, navigation state
+├── Models/         SwiftData models + versioned schema
+├── Services/       Persistence logic kept out of views
+├── ViewModels/     Pure, testable presentation logic
+├── Views/          Sidebar, Dashboard, Projects, Settings, Shared
+├── Components/     Reusable UI building blocks
+├── Utilities/      Design system and display helpers
+└── Resources/      Asset catalog, entitlements
+SceneShelfTests/    XCTest unit tests
+```
+
+## Data model notes
+
+- Model types are named `StoryCharacter`, `StoryLocation` and `StoryScene`, so they don't clash with `Swift.Character` and SwiftUI's `Scene`.
+- A project **cascades** deletes to everything it owns. Shared links (scene ↔ character, scene → location, scene ↔ asset, scene → prompt) use **nullify**, so deleting a character never deletes a scene.
+- Scene prompts are `Prompt` records, not plain strings, so the scene editor and Prompt Manager share one source of truth with version history.
+- The schema is a `VersionedSchema` (V1) with a migration plan, so future model changes can upgrade existing libraries safely.
