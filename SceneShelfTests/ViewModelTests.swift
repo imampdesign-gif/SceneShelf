@@ -125,4 +125,26 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(SceneDurationFormatter.format(4.5), "4.5s")
         XCTAssertEqual(SceneDurationFormatter.format(75), "1m 15s")
     }
+
+    func testPromptFilterAndStats() {
+        let project = Project(name: "Harbor")
+        let scene = StoryScene(title: "Opening", orderIndex: 0)
+        let p1 = Prompt(title: "Alpha", type: .image, text: "Neon rain")
+        p1.project = project
+        p1.scene = scene
+        p1.modifiedAt = Date(timeIntervalSince1970: 100)
+
+        let p2 = Prompt(title: "Beta", type: .negative, text: "blurry, distorted")
+        p2.project = project
+        p2.modifiedAt = Date(timeIntervalSince1970: 200)
+
+        let byType = PromptListFilter(type: .negative).apply(to: [p1, p2])
+        XCTAssertEqual(byType.map(\.title), ["Beta"])
+
+        let bySceneName = PromptListFilter(searchText: "opening").apply(to: [p1, p2])
+        XCTAssertEqual(bySceneName.map(\.title), ["Alpha"])
+
+        XCTAssertEqual(PromptStats.characterCount(for: "hello world"), 11)
+        XCTAssertEqual(PromptStats.wordCount(for: "hello   world\nagain"), 3)
+    }
 }

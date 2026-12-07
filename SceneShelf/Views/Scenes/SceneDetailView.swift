@@ -278,8 +278,12 @@ struct SceneDetailView: View {
             SectionHeader(title: "Prompts", subtitle: "Linked to this scene")
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
                 ForEach(PromptType.allCases) { type in
-                    let text = SceneService.prompt(of: type, in: scene)?.text ?? ""
-                    PromptPreviewCard(type: type, text: text)
+                    let existing = SceneService.prompt(of: type, in: scene)
+                    PromptPreviewCard(
+                        type: type,
+                        text: existing?.text ?? "",
+                        onOpenInManager: { openPromptInManager(type: type, existing: existing) }
+                    )
                 }
             }
         }
@@ -436,6 +440,26 @@ struct SceneDetailView: View {
         }
     }
 
+    private func openPromptInManager(type: PromptType, existing: Prompt?) {
+        if let existing {
+            navigation.openPrompt(existing)
+            return
+        }
+        guard let project = scene.project else { return }
+        do {
+            let created = try PromptService(context: modelContext).createPrompt(
+                in: project,
+                scene: scene,
+                title: "\(scene.title) — \(type.title)",
+                type: type,
+                text: ""
+            )
+            navigation.openPrompt(created)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func detach(_ asset: Asset, role: SceneAssetRole) {
         do {
             try SceneService(context: modelContext).detachAsset(asset, from: scene, role: role)
@@ -448,6 +472,7 @@ struct SceneDetailView: View {
 private struct PromptPreviewCard: View {
     let type: PromptType
     let text: String
+    let onOpenInManager: () -> Void
     @State private var copied = false
 
     var body: some View {
@@ -461,8 +486,7 @@ private struct PromptPreviewCard: View {
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.tertiary)
                     Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
+                        ClipboardHelper.copy(text)
                         copied = true
                         Task {
                             try? await Task.sleep(for: .seconds(1.4))
@@ -474,6 +498,9 @@ private struct PromptPreviewCard: View {
                     }
                     .buttonStyle(.borderless)
                 }
+                Button("Edit", action: onOpenInManager)
+                    .font(.caption)
+                    .buttonStyle(.link)
             }
 
             if text.isEmpty {

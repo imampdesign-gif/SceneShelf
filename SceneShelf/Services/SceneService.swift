@@ -298,16 +298,14 @@ struct SceneService {
     }
 
     private func syncPrompts(for scene: StoryScene, in project: Project, promptTexts: [PromptType: String]) {
+        let promptService = PromptService(context: context)
         for type in PromptType.allCases {
             guard let newText = promptTexts[type] else { continue }
             if let existing = Self.prompt(of: type, in: scene) {
                 guard existing.text != newText else { continue }
                 existing.text = newText
                 existing.modifiedAt = Date()
-                let nextVersion = (existing.versions.map(\.versionNumber).max() ?? 0) + 1
-                let snapshot = PromptVersion(versionNumber: nextVersion, text: newText)
-                context.insert(snapshot)
-                existing.versions.append(snapshot)
+                promptService.appendVersionSnapshot(to: existing, text: newText)
             } else if !newText.isEmpty {
                 makePrompt(for: scene, in: project, type: type, text: newText)
             }
@@ -324,10 +322,7 @@ struct SceneService {
         context.insert(prompt)
         project.prompts.append(prompt)
         scene.prompts.append(prompt)
-
-        let v1 = PromptVersion(versionNumber: 1, text: text)
-        context.insert(v1)
-        prompt.versions.append(v1)
+        PromptService(context: context).appendVersionSnapshot(to: prompt, text: text)
         return prompt
     }
 

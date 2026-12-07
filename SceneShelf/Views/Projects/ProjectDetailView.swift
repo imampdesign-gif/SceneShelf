@@ -43,6 +43,7 @@ struct ProjectDetailView: View {
     @State private var editingLocation: StoryLocation?
     @State private var locationToDelete: StoryLocation?
     @State private var pushedLocationID: UUID?
+    @State private var isCreatingPrompt = false
     @State private var coverState: CoverImageCache.LoadState = .none
     @State private var errorMessage: String?
 
@@ -58,6 +59,7 @@ struct ProjectDetailView: View {
                 projectScenesSection
                 projectCharactersSection
                 projectLocationsSection
+                projectPromptsSection
                 productionBreakdownSection
             }
             .padding(.horizontal, Spacing.xxl)
@@ -118,6 +120,11 @@ struct ProjectDetailView: View {
         }
         .sheet(item: $editingLocation) { location in
             LocationEditorSheet(mode: .edit(location))
+        }
+        .sheet(isPresented: $isCreatingPrompt) {
+            NewPromptSheet(preselectedProject: project) { created in
+                navigation.openPrompt(created)
+            }
         }
         .navigationDestination(item: $pushedSceneID) { sceneID in
             SceneDetailLoaderView(sceneID: sceneID)
@@ -367,23 +374,91 @@ struct ProjectDetailView: View {
         }
     }
 
+    private var projectPromptsSection: some View {
+        let sorted = project.prompts.sorted { $0.modifiedAt > $1.modifiedAt }
+        return VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(
+                title: "Prompts",
+                subtitle: sorted.isEmpty ? nil : "\(sorted.count)"
+            ) {
+                Button {
+                    isCreatingPrompt = true
+                } label: {
+                    Label("New Prompt…", systemImage: "plus")
+                }
+            }
+
+            if sorted.isEmpty {
+                HStack(spacing: Spacing.m) {
+                    Image(systemName: "text.quote")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                    Text("No prompts in this project yet. Add image, video, negative or voiceover prompts with version history.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Add Prompt…") { isCreatingPrompt = true }
+                }
+                .padding(Spacing.m)
+                .cardSurface()
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(sorted.prefix(6).enumerated()), id: \.element.id) { index, prompt in
+                        Button {
+                            navigation.openPrompt(prompt)
+                        } label: {
+                            HStack(spacing: Spacing.m) {
+                                Image(systemName: prompt.type.symbolName)
+                                    .foregroundStyle(prompt.type.tint)
+                                    .frame(width: 20)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(prompt.title)
+                                        .font(.callout.weight(.medium))
+                                    if !prompt.text.isEmpty {
+                                        Text(prompt.text)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                if let scene = prompt.scene {
+                                    Text("Scene \(scene.sceneNumber)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text("\(prompt.text.count) chars")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.tertiary)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .padding(.horizontal, Spacing.m)
+                            .padding(.vertical, Spacing.s)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
+                        if index < min(sorted.count, 6) - 1 {
+                            Divider()
+                        }
+                    }
+                }
+                .cardSurface()
+            }
+        }
+    }
+
     private var productionBreakdownSection: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
             SectionHeader(title: "Upcoming Workspace Modules")
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
-                BreakdownCard(
-                    title: "Prompts & History",
-                    symbolName: "text.quote",
-                    countText: "\(project.prompts.count) prompts",
-                    note: "Dedicated prompt editing and version history arrive in Phase 5."
-                )
-                BreakdownCard(
-                    title: "Asset References",
-                    symbolName: "photo.on.rectangle.angled",
-                    countText: "\(project.assets.count) linked assets",
-                    note: "Full media management for images, video and audio arrives in Phase 6."
-                )
-            }
+            BreakdownCard(
+                title: "Asset References",
+                symbolName: "photo.on.rectangle.angled",
+                countText: "\(project.assets.count) linked assets",
+                note: "Dedicated asset browser, media previews and missing-file relinking arrive in Phase 6."
+            )
         }
     }
 

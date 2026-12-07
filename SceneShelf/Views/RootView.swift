@@ -47,11 +47,7 @@ struct DetailRouter: View {
                 message: "Reference images, videos and audio where they already live. Originals are never moved, renamed or copied."
             )
         case .prompts:
-            PlannedSectionView(
-                item: .prompts,
-                phase: 5,
-                message: "Write image, video, negative and voiceover prompts with full version history."
-            )
+            PromptsWorkspaceView()
         case .settings:
             SettingsView()
         }

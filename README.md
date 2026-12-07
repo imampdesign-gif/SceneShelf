@@ -12,7 +12,7 @@ SceneShelf is a native macOS app (SwiftUI + SwiftData, macOS 14+, Apple Silicon)
 | 2 | Project management: CRUD, cover bookmarks, detail workspace, inspector | Done (checked in CI) |
 | 3 | Characters & locations: CRUD, consistency, multi-image references | Done (checked in CI) |
 | 4 | Scene manager: CRUD, ordering, cast/location, list & storyboard views | Done (checked in CI) |
-| 5 | Prompt manager | Planned |
+| 5 | Prompt manager: 4 prompt types, verbatim editor, clipboard, version history | Done (checked in CI) |
 | 6 | Asset manager (security-scoped bookmarks) | Planned |
 | 7 | Export (JSON / Markdown / ZIP) | Planned |
 | 8 | Quality assurance | Planned |

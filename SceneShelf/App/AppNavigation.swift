@@ -13,6 +13,8 @@ final class AppNavigation {
     var selectedLocationID: UUID?
     /// Scene currently open inside the Scenes workspace.
     var selectedSceneID: UUID?
+    /// Prompt currently selected inside the Prompt Manager.
+    var selectedPromptID: UUID?
     var isPresentingNewProject = false
 
     func openProject(_ project: Project) {
@@ -33,6 +35,11 @@ final class AppNavigation {
     func openScene(_ scene: StoryScene) {
         selection = .scenes
         selectedSceneID = scene.id
+    }
+
+    func openPrompt(_ prompt: Prompt) {
+        selection = .prompts
+        selectedPromptID = prompt.id
     }
 }
 
