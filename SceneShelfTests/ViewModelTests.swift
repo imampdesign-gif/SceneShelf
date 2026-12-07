@@ -61,4 +61,14 @@ final class ViewModelTests: XCTestCase {
     func testEmptyLibrarySummary() {
         XCTAssertEqual(LibrarySummary(projects: []), LibrarySummary())
     }
+
+    func testAppNavigationOpenProject() {
+        let navigation = AppNavigation()
+        let project = Project(name: "Episode 1")
+
+        navigation.openProject(project)
+
+        XCTAssertEqual(navigation.selection, .projects)
+        XCTAssertEqual(navigation.selectedProjectID, project.id)
+    }
 }

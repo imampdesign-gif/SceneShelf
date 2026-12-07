@@ -16,7 +16,7 @@ struct RootView: View {
         }
         .frame(minWidth: 900, minHeight: 580)
         .sheet(isPresented: $navigation.isPresentingNewProject) {
-            NewProjectSheet()
+            ProjectEditorSheet(mode: .create)
         }
         .onChange(of: appearanceRaw, initial: true) { _, newValue in
             (AppearancePreference(rawValue: newValue) ?? .system).apply()

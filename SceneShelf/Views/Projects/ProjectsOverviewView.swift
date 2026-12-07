@@ -1,7 +1,8 @@
 import SwiftUI
 import SwiftData
 
-/// Searchable, sortable grid of every project in the library.
+/// Searchable, sortable grid of every project in the library, with navigation into
+/// each project's detail workspace.
 struct ProjectsOverviewView: View {
     @Environment(AppNavigation.self) private var navigation
     @Query private var projects: [Project]
@@ -10,58 +11,60 @@ struct ProjectsOverviewView: View {
     @State private var sortOrder: ProjectSortOrder = .lastModified
     @State private var statusFilter: ProjectStatus?
 
-    private let columns = [GridItem(.adaptive(minimum: 232, maximum: 340), spacing: Spacing.l)]
-
     var body: some View {
+        @Bindable var navigation = navigation
         let filter = ProjectListFilter(searchText: searchText, status: statusFilter, sortOrder: sortOrder)
         let visibleProjects = filter.apply(to: projects)
 
-        Group {
-            if projects.isEmpty {
-                ContentUnavailableView {
-                    Label("No Projects Yet", systemImage: "folder")
-                } description: {
-                    Text("Create a project to start organizing characters, locations, scenes and prompts.")
-                } actions: {
-                    Button("New Project") { navigation.isPresentingNewProject = true }
-                        .buttonStyle(.borderedProminent)
-                }
-            } else if visibleProjects.isEmpty {
-                ContentUnavailableView {
-                    Label("No Matching Projects", systemImage: "magnifyingglass")
-                } description: {
-                    Text("Try a different search term or status filter.")
-                } actions: {
-                    Button("Clear Filters") {
-                        searchText = ""
-                        statusFilter = nil
+        NavigationStack {
+            Group {
+                if projects.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Projects Yet", systemImage: "folder")
+                    } description: {
+                        Text("Create a project to start organizing characters, locations, scenes and prompts.")
+                    } actions: {
+                        Button("New Project") { navigation.isPresentingNewProject = true }
+                            .buttonStyle(.borderedProminent)
                     }
-                }
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.l) {
-                        ForEach(visibleProjects) { project in
-                            ProjectCard(project: project)
+                } else if visibleProjects.isEmpty {
+                    ContentUnavailableView {
+                        Label("No Matching Projects", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try a different search term or status filter.")
+                    } actions: {
+                        Button("Clear Filters") {
+                            searchText = ""
+                            statusFilter = nil
                         }
                     }
-                    .padding(Spacing.xl)
+                } else {
+                    ScrollView {
+                        ProjectCardGrid(projects: visibleProjects) { project in
+                            navigation.selectedProjectID = project.id
+                        }
+                        .padding(Spacing.xl)
+                    }
                 }
             }
-        }
-        .navigationTitle("Projects")
-        .navigationSubtitle(subtitle(visible: visibleProjects.count))
-        .searchable(text: $searchText, placement: .toolbar, prompt: "Search projects")
-        .toolbar {
-            ToolbarItem {
-                sortAndFilterMenu
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    navigation.isPresentingNewProject = true
-                } label: {
-                    Label("New Project", systemImage: "plus")
+            .navigationTitle("Projects")
+            .navigationSubtitle(subtitle(visible: visibleProjects.count))
+            .searchable(text: $searchText, placement: .toolbar, prompt: "Search projects")
+            .toolbar {
+                ToolbarItem {
+                    sortAndFilterMenu
                 }
-                .help("Create a new project (⌘N)")
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        navigation.isPresentingNewProject = true
+                    } label: {
+                        Label("New Project", systemImage: "plus")
+                    }
+                    .help("Create a new project (⌘N)")
+                }
+            }
+            .navigationDestination(item: $navigation.selectedProjectID) { projectID in
+                ProjectDetailLoaderView(projectID: projectID)
             }
         }
     }

@@ -1,0 +1,405 @@
+import SwiftUI
+import SwiftData
+
+/// Resolves a project ID from SwiftData before showing its workspace.
+/// Returning an empty view when the project no longer exists avoids dangling-model
+/// access while NavigationStack finishes popping after deletion.
+struct ProjectDetailLoaderView: View {
+    let projectID: UUID
+    @Query private var matchingProjects: [Project]
+
+    init(projectID: UUID) {
+        self.projectID = projectID
+        _matchingProjects = Query(filter: #Predicate<Project> { $0.id == projectID })
+    }
+
+    var body: some View {
+        if let project = matchingProjects.first, project.modelContext != nil {
+            ProjectDetailView(project: project)
+        } else {
+            EmptyView()
+        }
+    }
+}
+
+/// Detail workspace for a single production project.
+struct ProjectDetailView: View {
+    let project: Project
+
+    @Environment(AppNavigation.self) private var navigation
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage("showProjectInspector") private var isInspectorPresented = true
+
+    @State private var isEditingProject = false
+    @State private var projectToDelete: Project?
+    @State private var coverState: CoverImageCache.LoadState = .none
+    @State private var errorMessage: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.xl) {
+                heroSection
+                statisticsSection
+                productionBreakdownSection
+            }
+            .padding(.horizontal, Spacing.xxl)
+            .padding(.vertical, Spacing.xl)
+            .frame(maxWidth: 1120, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .navigationTitle(project.name)
+        .navigationSubtitle(project.status.title)
+        .toolbar {
+            ToolbarItemGroup {
+                statusMenu
+                Button("Edit Project…", systemImage: "pencil") {
+                    isEditingProject = true
+                }
+                .help("Edit project details")
+                Button("Delete Project…", systemImage: "trash", role: .destructive) {
+                    projectToDelete = project
+                }
+                .help("Delete project")
+            }
+            ToolbarItem {
+                Button {
+                    isInspectorPresented.toggle()
+                } label: {
+                    Label("Inspector", systemImage: "sidebar.trailing")
+                }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .help("Toggle project inspector (⌥⌘I)")
+            }
+        }
+        .inspector(isPresented: $isInspectorPresented) {
+            ProjectInspectorView(
+                project: project,
+                coverState: coverState,
+                onChangeStatus: changeStatus,
+                onChooseCover: chooseCover,
+                onRemoveCover: removeCover,
+                onEdit: { isEditingProject = true },
+                onDelete: { projectToDelete = project }
+            )
+            .inspectorColumnWidth(min: 250, ideal: 280, max: 340)
+        }
+        .sheet(isPresented: $isEditingProject) {
+            ProjectEditorSheet(mode: .edit(project))
+        }
+        .deleteProjectConfirmation(project: $projectToDelete) { deleting in
+            if navigation.selectedProjectID == deleting.id {
+                navigation.selectedProjectID = nil
+            }
+        }
+        .task(id: CoverTaskKey(id: project.id, bookmark: project.coverBookmarkData)) {
+            await refreshCoverState()
+        }
+        .alert(
+            "Action Failed",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private var heroSection: some View {
+        HStack(alignment: .top, spacing: Spacing.xl) {
+            ProjectCoverView(project: project, showMissingBadge: true, maxPixelSize: 960)
+                .frame(width: 240, height: 135)
+                .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+                        .strokeBorder(Palette.separator, lineWidth: 1)
+                )
+                .contextMenu {
+                    Button(coverChangeTitle, systemImage: "photo", action: chooseCover)
+                    if project.coverBookmarkData != nil {
+                        Button("Remove Cover", systemImage: "trash", role: .destructive, action: removeCover)
+                    }
+                }
+
+            VStack(alignment: .leading, spacing: Spacing.s) {
+                HStack(spacing: Spacing.s) {
+                    StatusBadge(status: project.status)
+                    Text("Modified \(project.modifiedAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Text(project.name)
+                    .font(.system(size: 26, weight: .semibold))
+                    .textSelection(.enabled)
+
+                if project.summary.isEmpty {
+                    Text("No description yet. Edit the project to add a logline, visual direction or production notes.")
+                        .font(.body)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    Text(project.summary)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+
+                HStack(spacing: Spacing.s) {
+                    Button("Edit Details…") {
+                        isEditingProject = true
+                    }
+                    Button(coverChangeTitle, action: chooseCover)
+                }
+                .padding(.top, Spacing.xxs)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(Spacing.l)
+        .cardSurface()
+    }
+
+    private var statisticsSection: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(title: "Project Overview")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
+                StatTile(title: "Scenes", value: project.scenes.count, symbolName: "film.stack", tint: .orange)
+                StatTile(title: "Characters", value: project.characters.count, symbolName: "person.2", tint: .teal)
+                StatTile(title: "Locations", value: project.locations.count, symbolName: "map", tint: .indigo)
+                StatTile(title: "Prompts", value: project.prompts.count, symbolName: "text.quote", tint: .purple)
+                StatTile(title: "Assets", value: project.assets.count, symbolName: "photo.on.rectangle.angled", tint: .pink)
+            }
+        }
+    }
+
+    private var productionBreakdownSection: some View {
+        VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(title: "Production Structure", subtitle: "Workspace modules")
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
+                BreakdownCard(
+                    title: "Characters & Locations",
+                    symbolName: "person.2",
+                    countText: "\(project.characters.count) characters · \(project.locations.count) locations",
+                    note: "Character and location libraries arrive in Phase 3 so definitions stay consistent across scenes."
+                )
+                BreakdownCard(
+                    title: "Scenes & Storyboard",
+                    symbolName: "film.stack",
+                    countText: "\(project.scenes.count) scenes",
+                    note: "Ordered scene planning and storyboard cards arrive in Phase 4."
+                )
+                BreakdownCard(
+                    title: "Prompts & History",
+                    symbolName: "text.quote",
+                    countText: "\(project.prompts.count) prompts",
+                    note: "Image, video, negative and voiceover prompt editors arrive in Phase 5."
+                )
+                BreakdownCard(
+                    title: "Asset References",
+                    symbolName: "photo.on.rectangle.angled",
+                    countText: "\(project.assets.count) linked assets",
+                    note: "Original media stays in place with security-scoped bookmarks in Phase 6."
+                )
+            }
+        }
+    }
+
+    private var statusMenu: some View {
+        Menu {
+            ForEach(ProjectStatus.allCases) { item in
+                Button {
+                    changeStatus(item)
+                } label: {
+                    if project.status == item {
+                        Label(item.title, systemImage: "checkmark")
+                    } else {
+                        Label(item.title, systemImage: item.symbolName)
+                    }
+                }
+            }
+        } label: {
+            Label(project.status.title, systemImage: project.status.symbolName)
+        }
+        .help("Change project status")
+    }
+
+    private var coverChangeTitle: String {
+        switch coverState {
+        case .none: return "Add Cover Image…"
+        case .loaded: return "Change Cover…"
+        case .missing: return "Relink Cover…"
+        }
+    }
+
+    @MainActor
+    private func refreshCoverState() async {
+        coverState = CoverImageCache.shared.loadCover(
+            for: project.id,
+            bookmarkData: project.coverBookmarkData,
+            maxPixelSize: 960
+        )
+    }
+
+    private func changeStatus(_ status: ProjectStatus) {
+        do {
+            try ProjectService(context: modelContext).updateStatus(project, to: status)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func chooseCover() {
+        guard let url = SecurityBookmarkService.pickCoverImage() else { return }
+        do {
+            let bookmark = try SecurityBookmarkService.createReadOnlyBookmark(for: url)
+            try ProjectService(context: modelContext).setCoverBookmark(project, data: bookmark)
+            CoverImageCache.shared.invalidate(for: project.id)
+            coverState = CoverImageCache.shared.loadCover(
+                for: project.id,
+                bookmarkData: bookmark,
+                maxPixelSize: 960
+            )
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func removeCover() {
+        do {
+            try ProjectService(context: modelContext).setCoverBookmark(project, data: nil)
+            CoverImageCache.shared.invalidate(for: project.id)
+            coverState = .none
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+private struct CoverTaskKey: Hashable {
+    let id: UUID
+    let bookmark: Data?
+}
+
+private struct BreakdownCard: View {
+    let title: String
+    let symbolName: String
+    let countText: String
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s) {
+            HStack(spacing: Spacing.s) {
+                Image(systemName: symbolName)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 26, height: 26)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.callout.weight(.semibold))
+                    Text(countText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            Text(note)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(Spacing.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+    }
+}
+
+/// Right-hand inspector showing metadata, cover reference details and project actions.
+private struct ProjectInspectorView: View {
+    let project: Project
+    let coverState: CoverImageCache.LoadState
+    let onChangeStatus: (ProjectStatus) -> Void
+    let onChooseCover: () -> Void
+    let onRemoveCover: () -> Void
+    let onEdit: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        Form {
+            Section("Details") {
+                Picker(
+                    "Status",
+                    selection: Binding(
+                        get: { project.status },
+                        set: { onChangeStatus($0) }
+                    )
+                ) {
+                    ForEach(ProjectStatus.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                LabeledContent("Created") {
+                    Text(project.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(.secondary)
+                }
+                LabeledContent("Modified") {
+                    Text(project.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section("Cover Reference") {
+                switch coverState {
+                case .none:
+                    LabeledContent("Status", value: "None")
+                    Button("Choose Cover Image…", action: onChooseCover)
+                case .loaded(_, let fileName, _):
+                    LabeledContent("Status", value: "Linked")
+                    if let fileName {
+                        LabeledContent("File") {
+                            Text(fileName)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("Change Cover…", action: onChooseCover)
+                    Button("Remove Cover", role: .destructive, action: onRemoveCover)
+                case .missing(let fileName, let path):
+                    LabeledContent("Status") {
+                        Text("Missing")
+                            .foregroundStyle(.orange)
+                    }
+                    if let fileName {
+                        LabeledContent("Last File") {
+                            Text(fileName)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let path {
+                        LabeledContent("Last Path") {
+                            Text(path)
+                                .font(.caption.monospaced())
+                                .lineLimit(2)
+                                .truncationMode(.middle)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    Button("Relink Cover…", action: onChooseCover)
+                    Button("Remove Cover", role: .destructive, action: onRemoveCover)
+                }
+            }
+
+            Section("Actions") {
+                Button("Edit Name & Description…", action: onEdit)
+                Button("Delete Project…", role: .destructive, action: onDelete)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}

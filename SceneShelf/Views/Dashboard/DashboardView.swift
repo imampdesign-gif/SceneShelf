@@ -26,7 +26,11 @@ struct DashboardView: View {
                 RecentProjectsSection(
                     projects: Array(projects.prefix(recentLimit)),
                     totalCount: projects.count,
-                    onShowAll: { navigation.selection = .projects }
+                    onOpenProject: { navigation.openProject($0) },
+                    onShowAll: {
+                        navigation.selectedProjectID = nil
+                        navigation.selection = .projects
+                    }
                 )
             }
             .padding(.horizontal, Spacing.xxl)
@@ -82,9 +86,8 @@ struct DashboardStatsRow: View {
 struct RecentProjectsSection: View {
     let projects: [Project]
     let totalCount: Int
+    let onOpenProject: (Project) -> Void
     let onShowAll: () -> Void
-
-    private let columns = [GridItem(.adaptive(minimum: 232, maximum: 340), spacing: Spacing.l)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.m) {
@@ -92,11 +95,7 @@ struct RecentProjectsSection: View {
                 Button("View All Projects", action: onShowAll)
                     .buttonStyle(.link)
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.l) {
-                ForEach(projects) { project in
-                    ProjectCard(project: project)
-                }
-            }
+            ProjectCardGrid(projects: projects, onOpen: onOpenProject)
         }
     }
 

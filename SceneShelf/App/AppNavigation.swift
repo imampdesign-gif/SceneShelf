@@ -5,7 +5,14 @@ import Observation
 @Observable
 final class AppNavigation {
     var selection: SidebarItem? = .dashboard
+    /// Project currently open inside the Projects workspace.
+    var selectedProjectID: UUID?
     var isPresentingNewProject = false
+
+    func openProject(_ project: Project) {
+        selection = .projects
+        selectedProjectID = project.id
+    }
 }
 
 /// Sections shown in the sidebar.
