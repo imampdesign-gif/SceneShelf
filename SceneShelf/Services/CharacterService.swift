@@ -85,9 +85,12 @@ struct CharacterService {
 
     func attachReferenceAssets(_ assets: [Asset], to character: StoryCharacter) throws {
         var didChange = false
-        for asset in assets where !character.referenceAssets.contains(where: { $0.id == asset.id }) {
-            character.referenceAssets.append(asset)
-            didChange = true
+        let projectID = character.project?.id
+        for asset in assets where asset.project?.id == projectID && asset.kind == .image {
+            if !character.referenceAssets.contains(where: { $0.id == asset.id }) {
+                character.referenceAssets.append(asset)
+                didChange = true
+            }
         }
         guard didChange else { return }
         character.modifiedAt = Date()

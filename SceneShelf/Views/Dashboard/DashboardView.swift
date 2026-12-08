@@ -70,16 +70,27 @@ struct DashboardHeader: View {
 
 struct DashboardStatsRow: View {
     let summary: LibrarySummary
+    @Environment(AppNavigation.self) private var navigation
 
     private let columns = [GridItem(.adaptive(minimum: 170), spacing: Spacing.m)]
 
     var body: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: Spacing.m) {
-            StatTile(title: "Projects", value: summary.projectCount, symbolName: "folder", tint: .accentColor)
-            StatTile(title: "Scenes", value: summary.sceneCount, symbolName: "film.stack", tint: .orange)
-            StatTile(title: "Characters", value: summary.characterCount, symbolName: "person.2", tint: .teal)
-            StatTile(title: "Assets", value: summary.assetCount, symbolName: "photo.on.rectangle.angled", tint: .pink)
+            statButton(title: "Projects", value: summary.projectCount, symbolName: "folder", tint: .accentColor, destination: .projects)
+            statButton(title: "Scenes", value: summary.sceneCount, symbolName: "film.stack", tint: .orange, destination: .scenes)
+            statButton(title: "Characters", value: summary.characterCount, symbolName: "person.2", tint: .teal, destination: .characters)
+            statButton(title: "Assets", value: summary.assetCount, symbolName: "photo.on.rectangle.angled", tint: .pink, destination: .assets)
         }
+    }
+
+    private func statButton(title: String, value: Int, symbolName: String, tint: Color, destination: SidebarItem) -> some View {
+        Button {
+            navigation.selection = destination
+        } label: {
+            StatTile(title: title, value: value, symbolName: symbolName, tint: tint)
+        }
+        .buttonStyle(.plain)
+        .help("Open \(title)")
     }
 }
 

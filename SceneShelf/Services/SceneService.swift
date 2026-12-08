@@ -231,7 +231,8 @@ struct SceneService {
 
     func attachAssets(_ assets: [Asset], to scene: StoryScene, role: SceneAssetRole) throws {
         var didChange = false
-        for asset in assets {
+        let projectID = scene.project?.id
+        for asset in assets where asset.project?.id == projectID {
             switch role {
             case .reference:
                 if !scene.referenceAssets.contains(where: { $0.id == asset.id }) {

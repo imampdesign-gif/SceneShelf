@@ -245,6 +245,7 @@ struct DeleteProjectConfirmationModifier: ViewModifier {
     @Binding var projectToDelete: Project?
     var onBeforeDelete: ((Project) -> Void)?
 
+    @Environment(AppNavigation.self) private var navigation
     @Environment(\.modelContext) private var modelContext
     @State private var deleteErrorMessage: String?
 
@@ -282,6 +283,7 @@ struct DeleteProjectConfirmationModifier: ViewModifier {
 
     private func performDelete(_ project: Project) {
         projectToDelete = nil
+        navigation.clearSelections(forDeletedProject: project)
         onBeforeDelete?(project)
         do {
             try ProjectService(context: modelContext).deleteProject(project)

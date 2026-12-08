@@ -1,6 +1,7 @@
 import Foundation
 import AppKit
 import AVFoundation
+import CryptoKit
 import ImageIO
 import QuickLookThumbnailing
 
@@ -62,6 +63,30 @@ final class ThumbnailService {
         memoryCache.removeAllObjects()
     }
 
+    /// Removes cached thumbnails from memory and app Caches. Original media files are untouched.
+    func clearCache() {
+        memoryCache.removeAllObjects()
+        try? FileManager.default.removeItem(at: Self.diskCacheDirectory)
+    }
+
+    func diskCacheSizeBytes() -> Int64 {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: Self.diskCacheDirectory,
+            includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]
+        ) else {
+            return 0
+        }
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])
+            if values?.isRegularFile == true {
+                total += Int64(values?.fileSize ?? 0)
+            }
+        }
+        return total
+    }
+
     /// Generates a thumbnail directly from a resolved file URL while holding security-scoped access.
     func generateThumbnail(at url: URL, kind: AssetKind, maxPixelSize: CGFloat) async -> NSImage? {
         switch kind {
@@ -117,7 +142,9 @@ final class ThumbnailService {
     }
 
     private func cacheKey(assetID: UUID, bookmarkData: Data, maxPixelSize: CGFloat) -> NSString {
-        "\(assetID.uuidString)-\(bookmarkData.hashValue)-\(Int(maxPixelSize))" as NSString
+        let digest = SHA256.hash(data: bookmarkData)
+        let hashHex = digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "\(assetID.uuidString)-\(hashHex)-\(Int(maxPixelSize))" as NSString
     }
 
     private func diskCacheURL(for key: NSString) -> URL {

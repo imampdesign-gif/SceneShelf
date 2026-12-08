@@ -48,6 +48,28 @@ final class AppNavigation {
         selection = .assets
         selectedAssetID = asset.id
     }
+
+    /// Clears any open detail selection pointing inside a project before it is deleted.
+    func clearSelections(forDeletedProject project: Project) {
+        if selectedProjectID == project.id {
+            selectedProjectID = nil
+        }
+        if let id = selectedCharacterID, project.characters.contains(where: { $0.id == id }) {
+            selectedCharacterID = nil
+        }
+        if let id = selectedLocationID, project.locations.contains(where: { $0.id == id }) {
+            selectedLocationID = nil
+        }
+        if let id = selectedSceneID, project.scenes.contains(where: { $0.id == id }) {
+            selectedSceneID = nil
+        }
+        if let id = selectedPromptID, project.prompts.contains(where: { $0.id == id }) {
+            selectedPromptID = nil
+        }
+        if let id = selectedAssetID, project.assets.contains(where: { $0.id == id }) {
+            selectedAssetID = nil
+        }
+    }
 }
 
 /// Sections shown in the sidebar.

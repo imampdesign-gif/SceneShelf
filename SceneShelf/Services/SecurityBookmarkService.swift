@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CryptoKit
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -182,7 +183,9 @@ final class CoverImageCache {
     }
 
     private func cacheKey(ownerID: UUID, bookmarkData: Data, maxPixelSize: CGFloat) -> NSString {
-        "\(ownerID.uuidString)-\(bookmarkData.hashValue)-\(Int(maxPixelSize))" as NSString
+        let digest = SHA256.hash(data: bookmarkData)
+        let hashHex = digest.prefix(8).map { String(format: "%02x", $0) }.joined()
+        return "\(ownerID.uuidString)-\(hashHex)-\(Int(maxPixelSize))" as NSString
     }
 
     private static func downsampledImage(at url: URL, maxPixelSize: CGFloat) -> NSImage? {

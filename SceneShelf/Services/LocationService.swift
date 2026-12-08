@@ -84,9 +84,12 @@ struct LocationService {
 
     func attachReferenceAssets(_ assets: [Asset], to location: StoryLocation) throws {
         var didChange = false
-        for asset in assets where !location.referenceAssets.contains(where: { $0.id == asset.id }) {
-            location.referenceAssets.append(asset)
-            didChange = true
+        let projectID = location.project?.id
+        for asset in assets where asset.project?.id == projectID && asset.kind == .image {
+            if !location.referenceAssets.contains(where: { $0.id == asset.id }) {
+                location.referenceAssets.append(asset)
+                didChange = true
+            }
         }
         guard didChange else { return }
         location.modifiedAt = Date()
