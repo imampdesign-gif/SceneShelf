@@ -1,0 +1,58 @@
+name: Build & Test (Windows)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "windows/**"
+      - ".github/workflows/build-windows.yml"
+  pull_request:
+    paths:
+      - "windows/**"
+      - ".github/workflows/build-windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    name: Build, test and package (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore
+        run: dotnet restore windows/SceneShelf.sln
+
+      - name: Build (Release)
+        run: dotnet build windows/SceneShelf.sln --configuration Release --no-restore -m:1
+
+      - name: Run unit tests
+        run: dotnet test windows/SceneShelf.Tests/SceneShelf.Tests.csproj --configuration Release --no-build --verbosity normal
+
+      - name: Publish Windows app (win-x64)
+        run: |
+          dotnet publish windows/SceneShelf.App/SceneShelf.App.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            --output windows-publish
+          Compress-Archive -Path windows-publish\* -DestinationPath SceneShelf-windows-x64.zip
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SceneShelf-windows
+          path: SceneShelf-windows-x64.zip
+          retention-days: 14

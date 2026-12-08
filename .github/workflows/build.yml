@@ -3,7 +3,13 @@ name: Build & Test (macOS)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "windows/**"
+      - ".github/workflows/build-windows.yml"
   pull_request:
+    paths-ignore:
+      - "windows/**"
+      - ".github/workflows/build-windows.yml"
   workflow_dispatch:
 
 concurrency:

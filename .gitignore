@@ -10,3 +10,11 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Windows (.NET / WPF)
+windows/.nuget/
+windows/**/bin/
+windows/**/obj/
+windows/**/TestResults/
+*.user
+

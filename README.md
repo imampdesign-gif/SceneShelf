@@ -2,7 +2,7 @@
 
 **Creative production, organized.**
 
-SceneShelf is a native macOS app (SwiftUI + SwiftData, macOS 14+, Apple Silicon) that helps AI video creators organize projects, characters, locations, scenes, prompts and media references. It's local-first: your media files are referenced where they already are, and are never moved, renamed or copied.
+SceneShelf is a local-first production asset organizer for AI video creators, available for **macOS** (SwiftUI + SwiftData, macOS 14+, Apple Silicon) and **Windows** (.NET 8 WPF + SQLite, Windows 10/11). Your media files are referenced where they already are, and are never moved, renamed or copied.
 
 ## Status
 
@@ -19,6 +19,8 @@ SceneShelf is a native macOS app (SwiftUI + SwiftData, macOS 14+, Apple Silicon)
 
 ## Building
 
+### macOS
+
 The Xcode project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
@@ -34,6 +36,19 @@ xcodebuild test -project SceneShelf.xcodeproj -scheme SceneShelf -destination 'p
 ```
 
 Requirements: Xcode 16 or later, macOS 14 or later, Apple Silicon.
+
+### Windows
+
+The Windows desktop app lives in `windows/` (`.NET 8` WPF + SQLite):
+
+```powershell
+cd windows
+dotnet restore SceneShelf.sln
+dotnet build SceneShelf.sln -m:1
+dotnet test SceneShelf.Tests\SceneShelf.Tests.csproj
+```
+
+Requirements: .NET 8 SDK on Windows 10/11.`.github/workflows/build-windows.yml` also builds, tests and publishes a self-contained `SceneShelf-windows` artifact on `windows-latest`.
 
 ## Continuous integration
 
