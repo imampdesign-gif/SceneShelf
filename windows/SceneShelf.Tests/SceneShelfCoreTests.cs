@@ -258,4 +258,138 @@ public sealed class SceneShelfCoreTests : IDisposable
         Assert.Equal(["Beta"], LibraryFilters.FilterProjects([p1, p2], "harbor", null, ProjectSortOrder.LastModified).Select(p => p.Name));
         Assert.Equal(["Alpha"], LibraryFilters.FilterProjects([p1, p2], "", ProjectStatus.Planning, ProjectSortOrder.Name).Select(p => p.Name));
     }
+
+    [Fact]
+    public void CrossPlatformJsonExportAndImportPreservesRelationshipsAndCamelCaseEnums()
+    {
+        using var store = SqliteLibraryStore.OpenInMemory();
+        var existingImg = WriteSampleFile("local.png");
+
+        // Simulate JSON exported by macOS SceneShelf (camelCase enums + ISO-8601)
+        var macJson = $$"""
+        {
+          "schemaVersion": 1,
+          "exportedAt": "2026-12-08T00:00:00Z",
+          "appVersion": "1.0.0 (1)",
+          "mediaStorageNotice": "References only",
+          "project": {
+            "id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "name": "Mac Production",
+            "summary": "From macOS",
+            "status": "inProgress",
+            "createdAt": "2026-12-08T00:00:00Z",
+            "modifiedAt": "2026-12-08T00:00:00Z",
+            "coverImage": { "status": "missing", "fileName": "cover.png", "lastKnownPath": "/Users/mac/cover.png" }
+          },
+          "characters": [
+            {
+              "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+              "name": "Mira",
+              "appearance": "Silver hair",
+              "clothing": "Coat",
+              "notes": "Calm",
+              "createdAt": "2026-12-08T00:00:00Z",
+              "modifiedAt": "2026-12-08T00:00:00Z",
+              "referenceAssetIDs": ["dddddddd-dddd-dddd-dddd-dddddddddddd"],
+              "linkedSceneIDs": ["cccccccc-cccc-cccc-cccc-cccccccccccc"]
+            }
+          ],
+          "locations": [
+            {
+              "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+              "name": "Harbor",
+              "summary": "Dock",
+              "environment": "Rain",
+              "lighting": "Neon",
+              "createdAt": "2026-12-08T00:00:00Z",
+              "modifiedAt": "2026-12-08T00:00:00Z",
+              "referenceAssetIDs": [],
+              "linkedSceneIDs": ["cccccccc-cccc-cccc-cccc-cccccccccccc"]
+            }
+          ],
+          "scenes": [
+            {
+              "id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+              "sceneNumber": 1,
+              "orderIndex": 0,
+              "title": "Opening",
+              "summary": "Wide shot",
+              "action": "Pan",
+              "durationSeconds": 6,
+              "status": "approved",
+              "createdAt": "2026-12-08T00:00:00Z",
+              "modifiedAt": "2026-12-08T00:00:00Z",
+              "characterIDs": ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
+              "locationID": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+              "promptIDs": ["ffffffff-ffff-ffff-ffff-ffffffffffff"],
+              "referenceAssetIDs": ["dddddddd-dddd-dddd-dddd-dddddddddddd"],
+              "generatedAssetIDs": []
+            }
+          ],
+          "prompts": [
+            {
+              "id": "ffffffff-ffff-ffff-ffff-ffffffffffff",
+              "title": "Opening Image",
+              "type": "image",
+              "text": "v2 text",
+              "sceneID": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+              "createdAt": "2026-12-08T00:00:00Z",
+              "modifiedAt": "2026-12-08T00:00:00Z",
+              "versions": [
+                { "id": "11111111-1111-1111-1111-111111111111", "versionNumber": 1, "text": "v1 text", "createdAt": "2026-12-08T00:00:00Z" },
+                { "id": "22222222-2222-2222-2222-222222222222", "versionNumber": 2, "text": "v2 text", "createdAt": "2026-12-08T00:00:00Z" }
+              ]
+            }
+          ],
+          "assets": [
+            {
+              "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+              "fileName": "local.png",
+              "fileExtension": "png",
+              "kind": "image",
+              "fileSize": 8,
+              "lastKnownPath": {{JsonSerializer.Serialize(existingImg)}},
+              "isMissing": false,
+              "availability": "available",
+              "lastVerifiedAt": "2026-12-08T00:00:00Z",
+              "createdAt": "2026-12-08T00:00:00Z",
+              "referencedBySceneIDs": ["cccccccc-cccc-cccc-cccc-cccccccccccc"],
+              "generatedForSceneIDs": [],
+              "referencedByCharacterIDs": ["bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
+              "referencedByLocationIDs": []
+            }
+          ],
+          "missingFilesSummary": {
+            "totalAssetReferences": 1,
+            "availableCount": 1,
+            "missingCount": 0,
+            "coverImageMissing": true,
+            "includesOriginalMediaFiles": false,
+            "missingAssets": []
+          }
+        }
+        """;
+
+        var importer = new ImportService(store);
+        var imported = importer.ImportFromJson(macJson);
+
+        Assert.Equal("Mac Production", imported.Project.Name);
+        Assert.Equal(ProjectStatus.InProgress, imported.Project.Status);
+        Assert.Equal(1, imported.TotalAssetCount);
+        Assert.Equal(0, imported.MissingAssetCount);
+
+        var scenes = store.GetScenes(imported.Project.Id);
+        Assert.Single(scenes);
+        Assert.Equal(SceneStatus.Approved, scenes[0].Status);
+        Assert.Equal(["Mira"], store.GetCharactersForScene(scenes[0].Id).Select(c => c.Name));
+
+        var prompts = store.GetPrompts(imported.Project.Id);
+        Assert.Single(prompts);
+        Assert.Equal([2, 1], store.GetPromptVersions(prompts[0].Id).Select(v => v.VersionNumber));
+
+        // Verify Windows Export emits camelCase enums compatible with macOS
+        var reExportedJson = new ExportService(store).EncodeJson(new ExportService(store).BuildPayload(imported.Project.Id));
+        Assert.Contains("\"inProgress\"", reExportedJson);
+        Assert.Contains("\"approved\"", reExportedJson);
+    }
 }

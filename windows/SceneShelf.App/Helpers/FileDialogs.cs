@@ -47,6 +47,18 @@ public static class FileDialogs
         return dlg.ShowDialog() == true ? dlg.FileNames : [];
     }
 
+    public static string? PickJsonImportFile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Import SceneShelf Project (JSON)",
+            Filter = "SceneShelf JSON (*.json)|*.json|All Files (*.*)|*.*",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+        return dlg.ShowDialog() == true ? dlg.FileName : null;
+    }
+
     public static string? PickExportDestination(ExportFormat format, string projectName)
     {
         var baseName = ExportService.SanitizedFileName(projectName);

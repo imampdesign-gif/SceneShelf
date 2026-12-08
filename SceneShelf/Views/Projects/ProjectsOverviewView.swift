@@ -54,6 +54,14 @@ struct ProjectsOverviewView: View {
                 ToolbarItem {
                     sortAndFilterMenu
                 }
+                ToolbarItem {
+                    Button {
+                        navigation.isImportProjectRequested = true
+                    } label: {
+                        Label("Import JSON…", systemImage: "square.and.arrow.down")
+                    }
+                    .help("Import an exported SceneShelf project JSON (⇧⌘I)")
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button {
                         navigation.isPresentingNewProject = true

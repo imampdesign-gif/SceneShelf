@@ -1,0 +1,171 @@
+name: Release (macOS & Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: Build, test & package macOS
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run macOS unit tests
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project SceneShelf.xcodeproj \
+            -scheme SceneShelf \
+            -configuration Debug \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath DerivedData
+
+      - name: Build macOS Release
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project SceneShelf.xcodeproj \
+            -scheme SceneShelf \
+            -configuration Release \
+            -destination 'platform=macOS,arch=arm64' \
+            -derivedDataPath DerivedData
+
+      - name: Package macOS ZIP & DMG
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          VER="${TAG#v}"
+          APP="DerivedData/Build/Products/Release/SceneShelf.app"
+          codesign --verify --deep --strict "$APP"
+
+          mkdir -p dist dmg_staging
+          cp -R "$APP" dmg_staging/
+          ln -s /Applications dmg_staging/Applications
+
+          ditto -c -k --keepParent "$APP" "dist/SceneShelf-${VER}-macOS-arm64.zip"
+          hdiutil create -volname "SceneShelf" -srcfolder dmg_staging -ov -format UDZO "dist/SceneShelf-${VER}-macOS-arm64.dmg"
+
+      - name: Upload macOS release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/*
+
+  windows:
+    name: Build, test & package Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore & build Release
+        run: |
+          dotnet restore windows/SceneShelf.sln
+          dotnet build windows/SceneShelf.sln --configuration Release --no-restore -m:1
+
+      - name: Run Windows unit tests
+        run: dotnet test windows/SceneShelf.Tests/SceneShelf.Tests.csproj --configuration Release --no-build
+
+      - name: Publish Windows ZIP
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $tag = "${{ inputs.tag }}"
+          }
+          $ver = $tag.TrimStart('v')
+          New-Item -ItemType Directory -Force dist | Out-Null
+          dotnet publish windows/SceneShelf.App/SceneShelf.App.csproj `
+            --configuration Release `
+            --runtime win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=false `
+            --output windows-publish
+          Compress-Archive -Path windows-publish\* -DestinationPath "dist/SceneShelf-${ver}-Windows-x64.zip"
+
+      - name: Upload Windows release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/*
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download macOS assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets
+
+      - name: Download Windows assets
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          fi
+          cat << 'EOF' > release-notes.md
+          # SceneShelf 1.0.0 — Creative production, organized.
+
+          Local-first production organizer for AI video creators, available for **macOS 14+ (Apple Silicon)** and **Windows 10/11 (x64)**.
+
+          ## Highlights
+          - **Projects & Dashboard:** Status tracking, cover image references, search, sorting and inspector panel.
+          - **Characters & Locations:** Consistent reusable character sheets and locations with multiple reference images.
+          - **Scene Manager:** Storyboard & List views, persistent scene ordering, cast/location links, prompts and asset attachments.
+          - **Prompt Manager:** Image, Video, Negative & Voiceover editors with clipboard copy and full version history restore.
+          - **Asset Manager:** File-reference storage (originals stay untouched on disk), thumbnails, media preview, missing-file detection and relinking.
+          - **Cross-Platform Export & Import:** Export to JSON, Markdown or ZIP, and import `.json` projects seamlessly between macOS and Windows.
+
+          ## Downloads
+          - **macOS (Apple Silicon):** `SceneShelf-1.0.0-macOS-arm64.dmg` or `.zip` *(ad-hoc signed: run `xattr -dr com.apple.quarantine /Applications/SceneShelf.app` or Control-click → Open on first launch)*
+          - **Windows (x64, self-contained):** `SceneShelf-1.0.0-Windows-x64.zip` *(extract and run `SceneShelf.exe`)*
+          EOF
+
+          gh release create "$TAG" release-assets/* \
+            --repo "${{ github.repository }}" \
+            --title "SceneShelf $TAG" \
+            --notes-file release-notes.md || gh release upload "$TAG" release-assets/* --repo "${{ github.repository }}" --clobber

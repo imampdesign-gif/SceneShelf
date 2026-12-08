@@ -18,6 +18,7 @@ final class AppNavigation {
     /// Asset currently open inside the Asset Manager.
     var selectedAssetID: UUID?
     var isPresentingNewProject = false
+    var isImportProjectRequested = false
 
     func openProject(_ project: Project) {
         selection = .projects

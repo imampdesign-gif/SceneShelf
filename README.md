@@ -88,4 +88,8 @@ SceneShelfTests/    XCTest unit tests
 - Model types are named `StoryCharacter`, `StoryLocation` and `StoryScene`, so they don't clash with `Swift.Character` and SwiftUI's `Scene`.
 - A project **cascades** deletes to everything it owns. Shared links (scene ↔ character, scene → location, scene ↔ asset, scene → prompt) use **nullify**, so deleting a character never deletes a scene.
 - Scene prompts are `Prompt` records, not plain strings, so the scene editor and Prompt Manager share one source of truth with version history.
-- The schema is a `VersionedSchema` (V1) with a migration plan, so future model changes can upgrade existing libraries safely.
+- **macOS & Windows JSON portability:** Exported `.json` project files share `schemaVersion: 1` across macOS and Windows and can be imported back via **Import JSON…** (`⇧⌘I` on macOS).
+
+## Releases
+
+Pushing a version tag (for example `v1.0.0`) runs `.github/workflows/release.yml`, testing both platforms and publishing macOS (`.dmg` + `.zip`) and Windows (`-Windows-x64.zip`) downloads on the GitHub **Releases** page.

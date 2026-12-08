@@ -30,6 +30,12 @@ struct SceneShelfApp: App {
                 }
                 .keyboardShortcut("n", modifiers: .command)
                 .disabled(!isLibraryAvailable)
+
+                Button("Import Project (JSON)…") {
+                    navigation.isImportProjectRequested = true
+                }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+                .disabled(!isLibraryAvailable)
             }
             SidebarCommands()
             GoCommands(navigation: navigation)

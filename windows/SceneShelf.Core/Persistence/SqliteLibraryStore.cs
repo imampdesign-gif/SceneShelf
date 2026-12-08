@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SceneShelf.Core.Models;
+using SceneShelf.Core.Services;
 
 namespace SceneShelf.Core.Persistence;
 
@@ -272,6 +273,225 @@ public sealed class SqliteLibraryStore : IDisposable
     public void DeleteProject(Guid id)
     {
         ExecuteNonQuery("DELETE FROM projects WHERE id = @id", ("@id", id.ToString()));
+    }
+
+    /// <summary>
+    /// Atomically imports an exported ProjectExportPayload JSON structure (from macOS or Windows)
+    /// into a new project with fresh UUIDs and preserved relationships.
+    /// </summary>
+    public ProjectImportResult ImportProjectPayload(ProjectExportPayload payload)
+    {
+        var rawName = (payload.Project.Name ?? "").Trim();
+        var duplicateName = GetProjects().Any(p => string.Equals(p.Name, rawName, StringComparison.OrdinalIgnoreCase));
+        var finalName = duplicateName ? $"{rawName} (Imported)" : rawName;
+        var now = DateTimeOffset.UtcNow;
+
+        var coverPath = !string.IsNullOrWhiteSpace(payload.Project.CoverImage.LastKnownPath)
+            ? payload.Project.CoverImage.LastKnownPath
+            : null;
+
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            Name = finalName,
+            Summary = payload.Project.Summary ?? "",
+            Status = payload.Project.Status,
+            CoverImagePath = coverPath,
+            CreatedAt = payload.Project.CreatedAt,
+            ModifiedAt = now
+        };
+
+        int missingCount = 0;
+
+        InTransaction(() =>
+        {
+            ExecuteNonQuery(
+                "INSERT INTO projects (id, name, summary, status, cover_image_path, created_at, modified_at) VALUES (@id, @name, @summary, @status, @cover, @created, @modified)",
+                ("@id", project.Id.ToString()),
+                ("@name", project.Name),
+                ("@summary", project.Summary),
+                ("@status", FormatEnum(project.Status)),
+                ("@cover", (object?)project.CoverImagePath ?? DBNull.Value),
+                ("@created", FormatDate(project.CreatedAt)),
+                ("@modified", FormatDate(project.ModifiedAt))
+            );
+
+            // 1. Assets
+            var assetIdMap = new Dictionary<Guid, Asset>();
+            foreach (var a in payload.Assets)
+            {
+                bool exists = !string.IsNullOrWhiteSpace(a.LastKnownPath) && File.Exists(a.LastKnownPath);
+                long size = exists ? new FileInfo(a.LastKnownPath).Length : a.FileSize;
+                if (!exists) missingCount++;
+
+                var newAsset = new Asset
+                {
+                    Id = Guid.NewGuid(),
+                    ProjectId = project.Id,
+                    FileName = a.FileName,
+                    FileExtension = a.FileExtension,
+                    Kind = a.Kind,
+                    FileSize = size,
+                    LastKnownPath = a.LastKnownPath,
+                    IsMissing = !exists,
+                    LastVerifiedAt = now,
+                    CreatedAt = a.CreatedAt
+                };
+
+                ExecuteNonQuery(
+                    "INSERT INTO assets (id, project_id, file_name, file_extension, kind, file_size, last_known_path, is_missing, last_verified_at, created_at) VALUES (@id, @pid, @name, @ext, @kind, @size, @path, @missing, @verified, @created)",
+                    ("@id", newAsset.Id.ToString()),
+                    ("@pid", project.Id.ToString()),
+                    ("@name", newAsset.FileName),
+                    ("@ext", newAsset.FileExtension),
+                    ("@kind", FormatEnum(newAsset.Kind)),
+                    ("@size", newAsset.FileSize),
+                    ("@path", newAsset.LastKnownPath),
+                    ("@missing", newAsset.IsMissing ? 1 : 0),
+                    ("@verified", FormatDate(now)),
+                    ("@created", FormatDate(newAsset.CreatedAt))
+                );
+                assetIdMap[a.Id] = newAsset;
+            }
+
+            // 2. Characters
+            var charIdMap = new Dictionary<Guid, Guid>();
+            foreach (var c in payload.Characters)
+            {
+                var newCharId = Guid.NewGuid();
+                ExecuteNonQuery(
+                    "INSERT INTO characters (id, project_id, name, appearance, clothing, notes, created_at, modified_at) VALUES (@id, @pid, @name, @app, @cloth, @notes, @created, @modified)",
+                    ("@id", newCharId.ToString()),
+                    ("@pid", project.Id.ToString()),
+                    ("@name", c.Name),
+                    ("@app", c.Appearance),
+                    ("@cloth", c.Clothing),
+                    ("@notes", c.Notes),
+                    ("@created", FormatDate(c.CreatedAt)),
+                    ("@modified", FormatDate(c.ModifiedAt))
+                );
+                foreach (var oldAid in c.ReferenceAssetIds)
+                {
+                    if (assetIdMap.TryGetValue(oldAid, out var asset) && asset.Kind == AssetKind.Image)
+                    {
+                        ExecuteNonQuery("INSERT OR IGNORE INTO character_assets (character_id, asset_id) VALUES (@cid, @aid)",
+                            ("@cid", newCharId.ToString()), ("@aid", asset.Id.ToString()));
+                    }
+                }
+                charIdMap[c.Id] = newCharId;
+            }
+
+            // 3. Locations
+            var locIdMap = new Dictionary<Guid, Guid>();
+            foreach (var l in payload.Locations)
+            {
+                var newLocId = Guid.NewGuid();
+                ExecuteNonQuery(
+                    "INSERT INTO locations (id, project_id, name, summary, environment, lighting, created_at, modified_at) VALUES (@id, @pid, @name, @summary, @env, @light, @created, @modified)",
+                    ("@id", newLocId.ToString()),
+                    ("@pid", project.Id.ToString()),
+                    ("@name", l.Name),
+                    ("@summary", l.Summary),
+                    ("@env", l.Environment),
+                    ("@light", l.Lighting),
+                    ("@created", FormatDate(l.CreatedAt)),
+                    ("@modified", FormatDate(l.ModifiedAt))
+                );
+                foreach (var oldAid in l.ReferenceAssetIds)
+                {
+                    if (assetIdMap.TryGetValue(oldAid, out var asset) && asset.Kind == AssetKind.Image)
+                    {
+                        ExecuteNonQuery("INSERT OR IGNORE INTO location_assets (location_id, asset_id) VALUES (@lid, @aid)",
+                            ("@lid", newLocId.ToString()), ("@aid", asset.Id.ToString()));
+                    }
+                }
+                locIdMap[l.Id] = newLocId;
+            }
+
+            // 4. Scenes (ordered by orderIndex)
+            var sceneIdMap = new Dictionary<Guid, Guid>();
+            var orderedScenes = payload.Scenes.OrderBy(s => s.OrderIndex).ToList();
+            for (int i = 0; i < orderedScenes.Count; i++)
+            {
+                var s = orderedScenes[i];
+                var newSceneId = Guid.NewGuid();
+                Guid? mappedLoc = s.LocationId is { } oldLid && locIdMap.TryGetValue(oldLid, out var nl) ? nl : null;
+
+                ExecuteNonQuery(
+                    "INSERT INTO scenes (id, project_id, order_index, title, summary, action, duration_seconds, status, location_id, created_at, modified_at) VALUES (@id, @pid, @ord, @title, @summary, @action, @dur, @status, @lid, @created, @modified)",
+                    ("@id", newSceneId.ToString()),
+                    ("@pid", project.Id.ToString()),
+                    ("@ord", i),
+                    ("@title", s.Title),
+                    ("@summary", s.Summary),
+                    ("@action", s.Action),
+                    ("@dur", s.DurationSeconds),
+                    ("@status", FormatEnum(s.Status)),
+                    ("@lid", (object?)mappedLoc?.ToString() ?? DBNull.Value),
+                    ("@created", FormatDate(s.CreatedAt)),
+                    ("@modified", FormatDate(s.ModifiedAt))
+                );
+
+                foreach (var oldCid in s.CharacterIds)
+                {
+                    if (charIdMap.TryGetValue(oldCid, out var newCid))
+                    {
+                        ExecuteNonQuery("INSERT OR IGNORE INTO scene_characters (scene_id, character_id) VALUES (@sid, @cid)",
+                            ("@sid", newSceneId.ToString()), ("@cid", newCid.ToString()));
+                    }
+                }
+                foreach (var oldAid in s.ReferenceAssetIds)
+                {
+                    if (assetIdMap.TryGetValue(oldAid, out var asset))
+                    {
+                        ExecuteNonQuery("INSERT OR IGNORE INTO scene_assets (scene_id, asset_id, role) VALUES (@sid, @aid, 'reference')",
+                            ("@sid", newSceneId.ToString()), ("@aid", asset.Id.ToString()));
+                    }
+                }
+                foreach (var oldAid in s.GeneratedAssetIds)
+                {
+                    if (assetIdMap.TryGetValue(oldAid, out var asset))
+                    {
+                        ExecuteNonQuery("INSERT OR IGNORE INTO scene_assets (scene_id, asset_id, role) VALUES (@sid, @aid, 'generated')",
+                            ("@sid", newSceneId.ToString()), ("@aid", asset.Id.ToString()));
+                    }
+                }
+                sceneIdMap[s.Id] = newSceneId;
+            }
+
+            // 5. Prompts & Versions (verbatim)
+            foreach (var p in payload.Prompts)
+            {
+                var newPromptId = Guid.NewGuid();
+                Guid? mappedScene = p.SceneId is { } oldSid && sceneIdMap.TryGetValue(oldSid, out var ns) ? ns : null;
+
+                ExecuteNonQuery(
+                    "INSERT INTO prompts (id, project_id, scene_id, title, type, text, created_at, modified_at) VALUES (@id, @pid, @sid, @title, @type, @text, @created, @modified)",
+                    ("@id", newPromptId.ToString()),
+                    ("@pid", project.Id.ToString()),
+                    ("@sid", (object?)mappedScene?.ToString() ?? DBNull.Value),
+                    ("@title", p.Title),
+                    ("@type", FormatEnum(p.Type)),
+                    ("@text", p.Text),
+                    ("@created", FormatDate(p.CreatedAt)),
+                    ("@modified", FormatDate(p.ModifiedAt))
+                );
+
+                foreach (var v in p.Versions.OrderBy(ver => ver.VersionNumber))
+                {
+                    ExecuteNonQuery(
+                        "INSERT INTO prompt_versions (id, prompt_id, version_number, text, created_at) VALUES (@id, @pid, @ver, @text, @created)",
+                        ("@id", Guid.NewGuid().ToString()),
+                        ("@pid", newPromptId.ToString()),
+                        ("@ver", v.VersionNumber),
+                        ("@text", v.Text),
+                        ("@created", FormatDate(v.CreatedAt))
+                    );
+                }
+            }
+        });
+
+        return new ProjectImportResult(project, payload.Assets.Count, missingCount);
     }
 
     // MARK: - Characters

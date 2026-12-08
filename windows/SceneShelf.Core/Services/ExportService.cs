@@ -118,7 +118,7 @@ public sealed class ProjectExportPayload
 
     [JsonPropertyName("schemaVersion")] public int SchemaVersion { get; init; } = 1;
     [JsonPropertyName("exportedAt")] public DateTimeOffset ExportedAt { get; init; }
-    [JsonPropertyName("appVersion")] public string AppVersion { get; init; } = "0.1.0 (Windows)";
+    [JsonPropertyName("appVersion")] public string AppVersion { get; init; } = "1.0.0 (Windows)";
     [JsonPropertyName("mediaStorageNotice")] public string MediaStorageNotice { get; init; } = ExportService.MediaStorageNotice;
     [JsonPropertyName("project")] public required ProjectInfo Project { get; init; }
     [JsonPropertyName("characters")] public required IReadOnlyList<CharacterExport> Characters { get; init; }
@@ -141,7 +141,7 @@ public sealed class ExportService
     public static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
 
     private readonly SqliteLibraryStore _store;

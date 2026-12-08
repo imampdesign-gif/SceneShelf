@@ -307,8 +307,12 @@ public sealed class ProjectsView : DockPanel
             var dlg = new ProjectEditorDialog(controller.Store) { Owner = owner };
             if (dlg.ShowDialog() == true) controller.NotifyDataChanged();
         };
+        var importBtn = new Button { Content = "Import JSON…", Style = UiHelpers.ResourceStyle("SecondaryButtonStyle"), Margin = new Thickness(0, 0, 8, 0) };
+        importBtn.Click += (_, _) => ImportJsonProject();
         DockPanel.SetDock(newBtn, Dock.Right);
+        DockPanel.SetDock(importBtn, Dock.Right);
         bar.Children.Add(newBtn);
+        bar.Children.Add(importBtn);
 
         var filters = new StackPanel { Orientation = Orientation.Horizontal };
         var searchBox = new TextBox { Style = UiHelpers.ResourceStyle("InputBoxStyle"), Width = 220, ToolTip = "Search projects", Margin = new Thickness(0, 0, 8, 0) };
@@ -374,6 +378,29 @@ public sealed class ProjectsView : DockPanel
         foreach (var p in visible)
         {
             _grid.Children.Add(CardBuilders.CreateProjectCard(_controller, _controller.Store.GetProjectStats(p), _owner));
+        }
+    }
+
+    private void ImportJsonProject()
+    {
+        var path = FileDialogs.PickJsonImportFile();
+        if (path == null) return;
+        try
+        {
+            var result = new ImportService(_controller.Store).ImportFromJsonFile(path);
+            _controller.OpenProject(result.Project.Id);
+            if (result.MissingAssetCount > 0)
+            {
+                MessageBox.Show(
+                    $"Imported “{result.Project.Name}”.\n\n{result.MissingAssetCount} of {result.TotalAssetCount} referenced asset(s) were not found at their original paths and can be relinked in Assets.",
+                    "Project Imported",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            UiHelpers.ShowError("Import Failed", ex);
         }
     }
 }

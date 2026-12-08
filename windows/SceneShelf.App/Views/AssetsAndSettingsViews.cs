@@ -486,7 +486,7 @@ public sealed class SettingsView : ScrollViewer
         // About
         var aboutCard = new Border { Style = UiHelpers.ResourceStyle("CardBorderStyle"), Padding = new Thickness(16) };
         var aboutStack = new StackPanel();
-        aboutStack.Children.Add(new TextBlock { Text = "SceneShelf for Windows — 0.1.0", FontWeight = FontWeights.SemiBold, Foreground = UiHelpers.ResourceBrush("PrimaryTextBrush") });
+        aboutStack.Children.Add(new TextBlock { Text = "SceneShelf for Windows — 1.0.0", FontWeight = FontWeights.SemiBold, Foreground = UiHelpers.ResourceBrush("PrimaryTextBrush") });
         aboutStack.Children.Add(new TextBlock { Text = "Creative production, organized.", FontSize = 12, Foreground = UiHelpers.ResourceBrush("SecondaryTextBrush") });
         aboutCard.Child = aboutStack;
         root.Children.Add(aboutCard);
