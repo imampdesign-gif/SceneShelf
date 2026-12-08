@@ -32,6 +32,7 @@ struct ProjectDetailView: View {
     @AppStorage("sceneViewMode") private var sceneViewModeRaw = SceneViewMode.storyboard.rawValue
 
     @State private var isEditingProject = false
+    @State private var isExportingProject = false
     @State private var projectToDelete: Project?
     @State private var isCreatingScene = false
     @State private var pushedSceneID: UUID?
@@ -79,6 +80,10 @@ struct ProjectDetailView: View {
                     isEditingProject = true
                 }
                 .help("Edit project details")
+                Button("Export Project…", systemImage: "square.and.arrow.up") {
+                    isExportingProject = true
+                }
+                .help("Export project as JSON, Markdown or ZIP")
                 Button("Delete Project…", systemImage: "trash", role: .destructive) {
                     projectToDelete = project
                 }
@@ -102,12 +107,16 @@ struct ProjectDetailView: View {
                 onChooseCover: chooseCover,
                 onRemoveCover: removeCover,
                 onEdit: { isEditingProject = true },
+                onExport: { isExportingProject = true },
                 onDelete: { projectToDelete = project }
             )
             .inspectorColumnWidth(min: 250, ideal: 280, max: 340)
         }
         .sheet(isPresented: $isEditingProject) {
             ProjectEditorSheet(mode: .edit(project))
+        }
+        .sheet(isPresented: $isExportingProject) {
+            ExportProjectSheet(project: project)
         }
         .sheet(isPresented: $isCreatingScene) {
             SceneEditorSheet(mode: .create(preselectedProject: project))
@@ -606,6 +615,7 @@ private struct ProjectInspectorView: View {
     let onChooseCover: () -> Void
     let onRemoveCover: () -> Void
     let onEdit: () -> Void
+    let onExport: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
@@ -679,6 +689,7 @@ private struct ProjectInspectorView: View {
 
             Section("Actions") {
                 Button("Edit Name & Description…", action: onEdit)
+                Button("Export Project…", action: onExport)
                 Button("Delete Project…", role: .destructive, action: onDelete)
             }
         }

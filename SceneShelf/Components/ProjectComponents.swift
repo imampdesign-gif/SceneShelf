@@ -146,6 +146,7 @@ struct ProjectCard: View {
     var onEdit: (() -> Void)?
     var onChangeCover: (() -> Void)?
     var onChangeStatus: ((ProjectStatus) -> Void)?
+    var onExport: (() -> Void)?
     var onDelete: (() -> Void)?
 
     @State private var isHovering = false
@@ -183,6 +184,9 @@ struct ProjectCard: View {
                         }
                     }
                 }
+            }
+            if let onExport {
+                Button("Export Project…", systemImage: "square.and.arrow.up", action: onExport)
             }
             if let onDelete {
                 Divider()
@@ -303,6 +307,7 @@ struct ProjectCardGrid: View {
 
     @Environment(\.modelContext) private var modelContext
     @State private var editingProject: Project?
+    @State private var exportingProject: Project?
     @State private var projectToDelete: Project?
     @State private var actionErrorMessage: String?
 
@@ -317,12 +322,16 @@ struct ProjectCardGrid: View {
                     onEdit: { editingProject = project },
                     onChangeCover: { chooseCover(for: project) },
                     onChangeStatus: { updateStatus(of: project, to: $0) },
+                    onExport: { exportingProject = project },
                     onDelete: { projectToDelete = project }
                 )
             }
         }
         .sheet(item: $editingProject) { project in
             ProjectEditorSheet(mode: .edit(project))
+        }
+        .sheet(item: $exportingProject) { project in
+            ExportProjectSheet(project: project)
         }
         .deleteProjectConfirmation(project: $projectToDelete)
         .alert(
