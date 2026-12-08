@@ -116,6 +116,54 @@ struct AssetService {
         try context.save()
     }
 
+    struct VerificationReport: Equatable {
+        var checkedCount: Int = 0
+        var availableCount: Int = 0
+        var missingCount: Int = 0
+        var refreshedBookmarksCount: Int = 0
+    }
+
+    /// Re-verifies stored bookmarks against disk, refreshes stale bookmarks and
+    /// updates missing flags without altering original media files.
+    @discardableResult
+    func verifyAssets(_ assets: [Asset]) throws -> VerificationReport {
+        var report = VerificationReport()
+        for asset in assets {
+            report.checkedCount += 1
+            asset.lastVerifiedAt = Date()
+
+            guard let data = asset.bookmarkData else {
+                asset.isMissing = true
+                report.missingCount += 1
+                continue
+            }
+
+            switch SecurityBookmarkService.resolveBookmark(data) {
+            case .resolved(let url, let refreshed):
+                asset.isMissing = false
+                asset.fileSize = Self.readFileSize(at: url)
+                if let refreshed {
+                    asset.bookmarkData = refreshed
+                    report.refreshedBookmarksCount += 1
+                }
+                report.availableCount += 1
+            case .missing, .failed:
+                asset.isMissing = true
+                report.missingCount += 1
+            }
+        }
+        try context.save()
+        return report
+    }
+
+    /// Removes the asset reference record from SceneShelf. Never touches the original file on disk.
+    func deleteAssetReference(_ asset: Asset) throws {
+        let project = asset.project
+        context.delete(asset)
+        project?.touch()
+        try context.save()
+    }
+
     static func detectKind(for url: URL) -> AssetKind {
         let ext = url.pathExtension
         if let utType = UTType(filenameExtension: ext) {

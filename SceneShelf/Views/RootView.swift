@@ -41,11 +41,7 @@ struct DetailRouter: View {
         case .scenes:
             ScenesWorkspaceView()
         case .assets:
-            PlannedSectionView(
-                item: .assets,
-                phase: 6,
-                message: "Reference images, videos and audio where they already live. Originals are never moved, renamed or copied."
-            )
+            AssetsWorkspaceView()
         case .prompts:
             PromptsWorkspaceView()
         case .settings:

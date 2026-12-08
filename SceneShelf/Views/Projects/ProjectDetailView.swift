@@ -44,6 +44,9 @@ struct ProjectDetailView: View {
     @State private var locationToDelete: StoryLocation?
     @State private var pushedLocationID: UUID?
     @State private var isCreatingPrompt = false
+    @State private var isImportingAssets = false
+    @State private var assetToDelete: Asset?
+    @State private var pushedAssetID: UUID?
     @State private var coverState: CoverImageCache.LoadState = .none
     @State private var errorMessage: String?
 
@@ -60,7 +63,7 @@ struct ProjectDetailView: View {
                 projectCharactersSection
                 projectLocationsSection
                 projectPromptsSection
-                productionBreakdownSection
+                projectAssetsSection
             }
             .padding(.horizontal, Spacing.xxl)
             .padding(.vertical, Spacing.xl)
@@ -124,6 +127,17 @@ struct ProjectDetailView: View {
         .sheet(isPresented: $isCreatingPrompt) {
             NewPromptSheet(preselectedProject: project) { created in
                 navigation.openPrompt(created)
+            }
+        }
+        .sheet(isPresented: $isImportingAssets) {
+            AssetImportSheet(preselectedProject: project)
+        }
+        .navigationDestination(item: $pushedAssetID) { assetID in
+            AssetDetailLoaderView(assetID: assetID)
+        }
+        .deleteAssetConfirmation(asset: $assetToDelete) { deleted in
+            if pushedAssetID == deleted.id {
+                pushedAssetID = nil
             }
         }
         .navigationDestination(item: $pushedSceneID) { sceneID in
@@ -450,15 +464,61 @@ struct ProjectDetailView: View {
         }
     }
 
-    private var productionBreakdownSection: some View {
-        VStack(alignment: .leading, spacing: Spacing.m) {
-            SectionHeader(title: "Upcoming Workspace Modules")
-            BreakdownCard(
-                title: "Asset References",
-                symbolName: "photo.on.rectangle.angled",
-                countText: "\(project.assets.count) linked assets",
-                note: "Dedicated asset browser, media previews and missing-file relinking arrive in Phase 6."
-            )
+    private var projectAssetsSection: some View {
+        let sorted = project.assets.sorted { $0.createdAt > $1.createdAt }
+        return VStack(alignment: .leading, spacing: Spacing.m) {
+            SectionHeader(
+                title: "Assets",
+                subtitle: sorted.isEmpty ? nil : "\(sorted.count)"
+            ) {
+                Button {
+                    isImportingAssets = true
+                } label: {
+                    Label("Import Files…", systemImage: "plus")
+                }
+            }
+
+            if sorted.isEmpty {
+                HStack(spacing: Spacing.m) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 18))
+                        .foregroundStyle(.secondary)
+                    Text("No linked media files yet. Import images, videos or audio while keeping originals untouched on disk.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    Button("Import Files…") { isImportingAssets = true }
+                }
+                .padding(Spacing.m)
+                .cardSurface()
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 280), spacing: Spacing.m)], alignment: .leading, spacing: Spacing.m) {
+                    ForEach(sorted) { asset in
+                        AssetCard(
+                            asset: asset,
+                            showProjectName: false,
+                            onOpen: { pushedAssetID = asset.id },
+                            onRelink: { relinkProjectAsset(asset) },
+                            onDelete: { assetToDelete = asset }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func relinkProjectAsset(_ asset: Asset) {
+        guard let url = SecurityBookmarkService.pickMediaURLs(
+            title: "Relink “\(asset.fileName)”",
+            allowMultiple: false
+        ).first else { return }
+
+        do {
+            try AssetService(context: modelContext).relinkAsset(asset, to: url)
+            ThumbnailService.shared.invalidate(for: asset.id)
+            CoverImageCache.shared.invalidate(for: asset.id)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
@@ -536,40 +596,6 @@ struct ProjectDetailView: View {
 private struct CoverTaskKey: Hashable {
     let id: UUID
     let bookmark: Data?
-}
-
-private struct BreakdownCard: View {
-    let title: String
-    let symbolName: String
-    let countText: String
-    let note: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s) {
-            HStack(spacing: Spacing.s) {
-                Image(systemName: symbolName)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .frame(width: 26, height: 26)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(.callout.weight(.semibold))
-                    Text(countText)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
-            }
-            Text(note)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(Spacing.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardSurface()
-    }
 }
 
 /// Right-hand inspector showing metadata, cover reference details and project actions.

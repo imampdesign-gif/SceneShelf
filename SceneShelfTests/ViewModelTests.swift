@@ -147,4 +147,22 @@ final class ViewModelTests: XCTestCase {
         XCTAssertEqual(PromptStats.characterCount(for: "hello world"), 11)
         XCTAssertEqual(PromptStats.wordCount(for: "hello   world\nagain"), 3)
     }
+
+    func testAssetFilterAndSorting() {
+        let project = Project(name: "Harbor")
+        let a1 = Asset(fileName: "hero.png", fileExtension: "png", kind: .image, fileSize: 1000, lastKnownPath: "/tmp/hero.png")
+        a1.project = project
+        let a2 = Asset(fileName: "clip.mp4", fileExtension: "mp4", kind: .video, fileSize: 5000, lastKnownPath: "/tmp/clip.mp4")
+        a2.project = project
+        a2.isMissing = true
+
+        let onlyMissing = AssetListFilter(availability: .missing).apply(to: [a1, a2])
+        XCTAssertEqual(onlyMissing.map(\.fileName), ["clip.mp4"])
+
+        let onlyImages = AssetListFilter(kind: .image).apply(to: [a1, a2])
+        XCTAssertEqual(onlyImages.map(\.fileName), ["hero.png"])
+
+        let bySize = AssetListFilter(sortOrder: .size).apply(to: [a1, a2])
+        XCTAssertEqual(bySize.map(\.fileName), ["clip.mp4", "hero.png"])
+    }
 }

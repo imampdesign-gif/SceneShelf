@@ -15,6 +15,8 @@ final class AppNavigation {
     var selectedSceneID: UUID?
     /// Prompt currently selected inside the Prompt Manager.
     var selectedPromptID: UUID?
+    /// Asset currently open inside the Asset Manager.
+    var selectedAssetID: UUID?
     var isPresentingNewProject = false
 
     func openProject(_ project: Project) {
@@ -40,6 +42,11 @@ final class AppNavigation {
     func openPrompt(_ prompt: Prompt) {
         selection = .prompts
         selectedPromptID = prompt.id
+    }
+
+    func openAsset(_ asset: Asset) {
+        selection = .assets
+        selectedAssetID = asset.id
     }
 }
 

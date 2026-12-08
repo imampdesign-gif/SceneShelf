@@ -348,7 +348,7 @@ struct SceneDetailView: View {
                         SceneAssetCard(
                             asset: asset,
                             onPreview: {
-                                if asset.kind == .image { previewAsset = asset }
+                                previewAsset = asset
                             },
                             onRelink: {
                                 if let url = SecurityBookmarkService.pickMediaURLs(
@@ -530,20 +530,9 @@ private struct SceneAssetCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button(action: onPreview) {
-                Group {
-                    if asset.kind == .image {
-                        AssetImageThumbnail(asset: asset, maxPixelSize: 480)
-                    } else {
-                        ZStack {
-                            Rectangle().fill(Palette.separator.opacity(0.18))
-                            Image(systemName: asset.isMissing ? "exclamationmark.triangle.fill" : asset.kind.symbolName)
-                                .font(.system(size: 22))
-                                .foregroundStyle(asset.isMissing ? .orange : .secondary)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                AssetThumbnailView(asset: asset, maxPixelSize: 480)
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
             }
             .buttonStyle(.plain)
 

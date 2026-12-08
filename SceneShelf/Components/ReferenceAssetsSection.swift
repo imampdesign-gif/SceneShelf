@@ -242,7 +242,7 @@ private struct ReferenceImageCard: View {
     }
 }
 
-/// High-resolution preview modal for a referenced image asset.
+/// High-resolution preview modal for an image, video or audio `Asset` reference.
 struct ReferenceImagePreviewSheet: View {
     let asset: Asset
     @Environment(\.dismiss) private var dismiss
@@ -269,8 +269,7 @@ struct ReferenceImagePreviewSheet: View {
 
             Divider()
 
-            AssetImageThumbnail(asset: asset, maxPixelSize: 2048)
-                .aspectRatio(contentMode: .fit)
+            MediaPreviewView(asset: asset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(Spacing.l)
                 .background(Palette.windowBackground)
@@ -289,7 +288,7 @@ struct ReferenceImagePreviewSheet: View {
             .padding(.horizontal, Spacing.l)
             .padding(.vertical, Spacing.m)
         }
-        .frame(minWidth: 640, idealWidth: 760, minHeight: 500, idealHeight: 580)
+        .frame(minWidth: 640, idealWidth: 780, minHeight: 500, idealHeight: 600)
     }
 }
 

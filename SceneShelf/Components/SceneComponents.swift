@@ -39,9 +39,9 @@ struct SceneThumbnailView: View {
     let scene: StoryScene
     var maxPixelSize: CGFloat = 480
 
-    private var previewImageAsset: Asset? {
-        scene.generatedAssets.first(where: { $0.kind == .image })
-            ?? scene.referenceAssets.first(where: { $0.kind == .image })
+    private var previewAsset: Asset? {
+        scene.generatedAssets.first(where: { $0.kind == .image || $0.kind == .video })
+            ?? scene.referenceAssets.first(where: { $0.kind == .image || $0.kind == .video })
             ?? scene.location?.referenceAssets.first(where: { $0.kind == .image })
     }
 
@@ -52,8 +52,8 @@ struct SceneThumbnailView: View {
     var body: some View {
         let tint = ProjectTint.color(for: scene.id)
         Group {
-            if let imageAsset = previewImageAsset {
-                AssetImageThumbnail(asset: imageAsset, maxPixelSize: maxPixelSize)
+            if let asset = previewAsset {
+                AssetThumbnailView(asset: asset, maxPixelSize: maxPixelSize)
             } else if let mediaAsset = fallbackMediaAsset {
                 ZStack {
                     Rectangle().fill(tint.opacity(0.11))
